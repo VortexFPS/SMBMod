@@ -290,7 +290,7 @@ public static class Qc
     {
         float health = Health(target);
         float max = target.MaxHealth > 0f ? target.MaxHealth : 100f;
-        if (health <= 0f || !ignoreMax && health >= max) return false;
+        if (health <= 0f || !ignoreMax && health >= max || Shop.QuakeChallenges.Active(Shop.QuakeChallenge.OneHealth)) return false;
         float healed = health + MathF.Ceiling(amount);
         if (!ignoreMax) healed = MathF.Min(healed, max);
         healed = MathF.Min(healed, MathF.Max(250f, max));
@@ -354,7 +354,9 @@ public static class Qc
     /// <summary><c>W_TakeAmmo</c>: free while the player is a sharpshooter.</summary>
     public static void TakeAmmo(Entity e, QuakeAmmo kind, float amount)
     {
-        if (!HasEffect(e, QuakeStatusEffectId.SharpShooter)) SetAmmo(e, kind, Ammo(e, kind) - amount);
+        if (HasEffect(e, QuakeStatusEffectId.SharpShooter)) return;
+        if (e.Smb().AmmoSaveChance is > 0f and var chance && Random() < chance) return;
+        SetAmmo(e, kind, Ammo(e, kind) - amount);
     }
 
     /// <summary><c>W_TakeMana</c>: monsters pay nothing, mages half, and mana stops coming back for a moment.</summary>
@@ -363,6 +365,7 @@ public static class Qc
         if (!IsPlayer(e) || HasEffect(e, QuakeStatusEffectId.SharpShooter)) return;
         if (MageArmor(e)) amount *= 0.5f;
         SmbState s = e.Smb();
+        amount *= s.ManaCost;
         s.Mana = MathF.Max(0f, s.Mana - amount);
         s.ManaRegenPause = Time + 1.5f;
     }

@@ -213,7 +213,7 @@ public sealed class Spellbook : QuakeWeaponBase
         Qc.SoundAt(rune.Origin, "weapons/summon_vorelings.wav");
         if (rune.Owner is { } owner)
         {
-            string kind = Qc.Random() <= 0.2f ? "monster_goatling" : "monster_voreling";
+            string kind = owner.Smb().SpellAlternate || Qc.Random() <= 0.2f ? "monster_goatling" : "monster_voreling";
             for (int i = 0; i < 4; i++)
             {
                 Vector3 at = rune.Origin + new Vector3((i & 1) == 0 ? 64f : -64f, (i & 2) == 0 ? 64f : -64f, 24f);

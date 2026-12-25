@@ -21,6 +21,9 @@
     </ProjectReference>
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Shop\dadjokes.txt" LogicalName="dadjokes.txt" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="SMBMod.Tests" />
   </ItemGroup>
 </Project>

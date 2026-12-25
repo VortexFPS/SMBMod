@@ -13,6 +13,8 @@ public static partial class QuakeItemManager
     /// <summary>How many runes there are, and all their bits.</summary>
     public const int RuneCount = 4, AllRunes = (1 << RuneCount) - 1;
 
+    internal static int HammerSkinCount => HammerSkins.Length;
+
     private static readonly string[] HammerSkins =
     [
         "hammer_default", "hammer_default_bloody", "hammer_alkaline_axe", "hammer_baseball", "hammer_moving_past_it", "hammer_mailbox",
@@ -112,8 +114,10 @@ public static partial class QuakeItemManager
         QuakeWeaponId id = item.Weapon;
         QuakeWeaponDef def = QuakeWeapons.Get(id);
         bool hammer = id == QuakeWeaponId.Hammer, owned = s.Owned.Contains(id);
+        // With the BONK challenge only another hammer is worth picking up.
+        bool bonk = Shop.QuakeChallenges.Active(Shop.QuakeChallenge.Bonk) && !(hammer && s.HammerSkin != item.HammerSkin - 1);
         bool stays = !item.Dropped && (SmbRules.Coop || SmbRules.Deathmatch is 2 or 3 or 5);
-        if (stays && owned && (s.Dual.Contains(id) || def.Has(QuakeWeaponFlags.NoDual) || s.Collected.Contains(id))
+        if (bonk || stays && owned && (s.Dual.Contains(id) || def.Has(QuakeWeaponFlags.NoDual) || s.Collected.Contains(id))
             && !(hammer && s.HammerSkin != item.HammerSkin - 1))
         {
             // Nothing to gain, but the map may be waiting for someone to take it.
@@ -284,9 +288,11 @@ public static partial class QuakeItemManager
 
     // ---- powerups -------------------------------------------------------------------------------------------------------
 
-    private static float PowerupSeconds(QuakeItem item)
+    private static float PowerupSeconds(QuakeItem item) => PowerupSeconds(item.Def!.Id, item.Duration > 0f ? item.Duration : item.Amount);
+
+    /// <summary>How long a powerup lasts; shorter in the wave mode, where there are many.</summary>
+    internal static float PowerupSeconds(QuakeItemId id, float seconds)
     {
-        QuakeItemId id = item.Def!.Id;
         if (SmbRules.Horde)
             switch (id)
             {
@@ -294,7 +300,7 @@ public static partial class QuakeItemManager
                 case QuakeItemId.FieldGenerator or QuakeItemId.EmpathyShields or QuakeItemId.PowerShield: return 15f;
                 case QuakeItemId.SharpShooter or QuakeItemId.Berserk: return 10f;
             }
-        return item.Duration > 0f ? item.Duration : item.Amount;
+        return seconds;
     }
 
     private static bool TouchPowerup(QuakeItem item, Entity player)
@@ -380,7 +386,8 @@ public static partial class QuakeItemManager
     {
         bool heldIsNew = item.Weapon != QuakeWeaponId.None && !QuakeWeaponRegistry.Has(player, item.Weapon);
         foreach ((QuakeAmmo kind, float amount) in item.Ammo) Qc.GiveAmmo(player, kind, amount);
-        foreach (QuakeWeaponId id in item.Weapons) QuakeWeaponRegistry.Give(player, id, ammo: false);
+        if (Shop.QuakeChallenges.Active(Shop.QuakeChallenge.Bonk)) heldIsNew = false;
+        else foreach (QuakeWeaponId id in item.Weapons) QuakeWeaponRegistry.Give(player, id, ammo: false);
         if (heldIsNew) Notify(player, QuakeNotificationId.CenterItemWeaponGot, [QuakeWeapons.Get(item.Weapon).DisplayName]);
         PickupSound(player, "weapons/lock4.wav");
         EnableComboWeapons(player);
