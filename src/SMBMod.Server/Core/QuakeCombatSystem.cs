@@ -373,7 +373,8 @@ public sealed class QuakeCombatSystem(QuakeGame game)
             : null;
         if (QuakeCvars.Obituaries.Bool)
         {
-            if (QuakeDeath.Obituary(cause, QuakeDeath.NameOf(victim), killer is null ? null : QuakeDeath.NameOf(killer), inflictor?.Message) is { } line)
+            if ((Monsters.QuakeMonsterObituaries.Line(deathType, QuakeDeath.NameOf(victim))
+                ?? QuakeDeath.Obituary(cause, QuakeDeath.NameOf(victim), killer is null ? null : QuakeDeath.NameOf(killer), inflictor?.Message)) is { } line)
                 game.Announce(line);
             if (killer is not null)
             {

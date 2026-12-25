@@ -633,6 +633,12 @@ public sealed class Star : QuakeWeaponBase
     /// </summary>
     public static Dictionary<string, Action<WeaponContext, bool>> Abilities { get; } = [];
 
+    /// <summary>
+    /// The name <see cref="Abilities"/> has for what was eaten. Monsters of a wave or an egg do not have the class name of a
+    /// map entity, so the monster module sets this as well.
+    /// </summary>
+    public static Func<Entity, string> PowerOf { get; set; } = static eaten => eaten.ClassName;
+
     /// <summary>Chance, as in <c>sv_quake_kirby_eatprojectiles</c>, that a shot escapes being swallowed; 0 = never eats shots.</summary>
     public static float EatProjectiles { get; set; }
 
@@ -719,7 +725,7 @@ public sealed class Star : QuakeWeaponBase
             }
             Vector3 theirs = Vector3.Clamp(center, it.AbsMin, it.AbsMax), mine = Vector3.Clamp(theirs, actor.AbsMin, actor.AbsMax);
             if (!boss && (theirs - mine).Length() > 32f) continue;
-            if (!s.IsProjectile) k.Swallowed = Qc.IsPlayer(it) ? RandomPower() : it.ClassName;
+            if (!s.IsProjectile) k.Swallowed = Qc.IsPlayer(it) ? RandomPower() : PowerOf(it);
             k.Consumed += boss ? 5 : 1;
             k.Full = true;
             Qc.Sound(actor, SoundChannel.WeaponAuto, "player_kirby/eat.wav", 1f, 1f, false, Math.Clamp(0.5f + 0.1f * k.Consumed, 0.5f, 1.5f));

@@ -268,6 +268,12 @@ public sealed class Door : QuakeTriggerEntity
         FireAlternate(TargetSlots.Third, null);
     }
 
+    /// <summary>Keeps the door where it is, whatever it was waiting for.</summary>
+    internal void Hold() => StopThinking();
+
+    /// <summary>Lets the door go back.</summary>
+    internal void Release() => GoDown();
+
     private void HitBottom()
     {
         Play(_stopSound);
