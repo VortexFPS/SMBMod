@@ -129,7 +129,7 @@ public sealed class FullModPackIntegrationTests : IDisposable
         Assert.Equal("base " + model, vfs.ReadText(model));
     }
 
-    private static void AssertGameBoyAssets(ModPackScope scope)
+    private static void AssertGameBoyAssets(ModPackScope scope, bool serverPack = false)
     {
         byte[] Read(string path)
         {
@@ -138,9 +138,12 @@ public sealed class FullModPackIntegrationTests : IDisposable
         }
 
         string[] carts = [.. scope.ListFiles("data/p8/", ".p8")];
-        // The five in the repository, and whatever else this computer has in that folder.
+        // The server build excludes local-only downloads even if they landed in the asset tree.
         Assert.Equal(5, TestPaths.BundledCarts.Length);
-        Assert.Equal(Directory.GetFiles(TestPaths.Games, "*.p8", SearchOption.AllDirectories).Length, carts.Length);
+        var expected = Directory.EnumerateFiles(TestPaths.Games, "*.p8", SearchOption.AllDirectories)
+            .Where(path => !serverPack || Path.GetFileName(path).ToLowerInvariant() is not ("goat.p8" or "smb.p8"))
+            .Select(path => "data/p8/" + Path.GetRelativePath(TestPaths.Games, path).Replace('\\', '/'));
+        Assert.Equal(expected.Order(StringComparer.Ordinal), carts.Order(StringComparer.Ordinal));
         foreach (string name in TestPaths.BundledCarts)
             Assert.Contains($"data/p8/{name}.p8", carts);
         foreach (string cart in carts)
@@ -337,7 +340,7 @@ public sealed class FullModPackIntegrationTests : IDisposable
 
         string pack = Path.Combine(dist, GameBoyPackName);
         using (ModPackScope scope = ModPackScope.Open([pack]))
-            AssertGameBoyAssets(scope);
+            AssertGameBoyAssets(scope, serverPack: true);
 
         // What a server would offer to its players, checked as the players' game checks it.
         if (wasiSdk != null)
@@ -360,7 +363,7 @@ public sealed class FullModPackIntegrationTests : IDisposable
             foreach (string path in expected.Append("smbmod-manifest.json").Select(static n => "dist/" + n)
                          .Concat(QuakePackNames.SelectMany(static n => new[] { n, "packs/" + n })))
                 Assert.True(Git("check-ignore", "-q", path).ExitCode == 0, $"{path} is not ignored");
-            Assert.Equal("", Git("ls-files", "--", "dist", "packs", "*.pk3", "*.wasm").Output);
+            Assert.Equal("", Git("ls-files", "--", "dist", "packs", "*.pk3", "*.wasm", "goat.p8", "smb.p8", "*/goat.p8", "*/smb.p8").Output);
             Assert.Equal("", Git("status", "--porcelain", "--", "dist").Output);
 
             const string games = "assets/gameboy/data/p8/";

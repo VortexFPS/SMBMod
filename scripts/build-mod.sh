@@ -45,7 +45,10 @@ echo "==> Packaging Game Boy asset pack (zzz-smbmod-gameboy.pk3)..."
 import pathlib, sys, zipfile
 
 root, out = pathlib.Path(sys.argv[1]), sys.argv[2]
-names = sorted(p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file())
+# A local download may have landed inside the asset tree. Never offer it to joining players.
+local_only = {"goat.p8", "smb.p8", "goat.p8.part", "smb.p8.part"}
+names = sorted(p.relative_to(root).as_posix() for p in root.rglob("*")
+               if p.is_file() and p.name.lower() not in local_only)
 with zipfile.ZipFile(out, "w") as pack:
     for name in names:
         info = zipfile.ZipInfo(name, (1980, 1, 1, 0, 0, 0))

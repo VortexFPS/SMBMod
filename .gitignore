@@ -12,7 +12,10 @@ packs/
 *.pk3
 *.pak
 *.bsp
-!assets/gameboy/**
+# Optional downloads also stay local when SMBMOD_CARTS_DIR points inside the checkout.
+goat.p8
+smb.p8
+*.p8.part
 
 # PICO-8 cartridges: only the five whose licence allows it are committed (see LICENSES.md there). Everything else put
 # in this folder, such as goat.p8, smb.p8, local/ or carts/, stays on this computer.

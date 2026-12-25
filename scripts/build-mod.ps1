@@ -52,7 +52,10 @@ Write-Host '==> Packaging Game Boy asset pack (zzz-smbmod-gameboy.pk3)...'
 # the mod again, and download the pack again, whenever its hash changes.
 Add-Type -AssemblyName System.IO.Compression
 $assets = (Resolve-Path -LiteralPath (Join-Path $root 'assets/gameboy')).ProviderPath
+# Keep local downloads out of the server pack even when they landed inside the asset tree.
+$localOnly = 'goat.p8', 'smb.p8', 'goat.p8.part', 'smb.p8.part'
 [string[]]$names = Get-ChildItem -LiteralPath $assets -Recurse -File -Force |
+    Where-Object { $_.Name -notin $localOnly } |
     ForEach-Object { $_.FullName.Substring($assets.Length + 1).Replace('\', '/') }
 [Array]::Sort($names, [StringComparer]::Ordinal)
 $date = New-Object DateTimeOffset (1980, 1, 1, 0, 0, 0, [TimeSpan]::Zero)

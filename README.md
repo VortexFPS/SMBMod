@@ -182,7 +182,7 @@ game. `cmd gameboy_spec_next` moves on to the next player with a Game Boy, `cmd 
 **Your own cartridges.** Put `.p8` or `.p8.png` files in `assets/gameboy/data/p8/`, subfolders included, and build
 again. You can also put them in a pack of your own, under `data/p8/`, and add that pack to `sv_mod_packs`.
 Only add cartridges whose licence lets you hand them on: the server sends them to every player. Git ignores
-everything in that folder except the bundled cartridges, so your own stay on your computer.
+additional files there, but the build includes your own cartridges in the server pack.
 
 **The bundled cartridges.** `elephant.p8` (Elephant in the Room, the one a new Game Boy starts with), `frog.p8` (Froggo
 Adventure), `starfall.p8` (Starfall), and two test cartridges, `conformance.p8` and `devkit-input.p8`.
@@ -192,11 +192,12 @@ They are not in this repository because their licences do not clearly allow it. 
 
 ```bash
 ./scripts/download-packs.sh --optional-carts       # Windows: ./scripts/download-packs.ps1 -OptionalCarts
-cp ~/XonData/mods/smbmod/carts/*.p8 assets/gameboy/data/p8/    # only to build them into your own Game Boy pack
 ```
 
 This also downloads the required Quake packs if you do not have them yet. The cartridges go to
 `XonData/mods/smbmod/carts` in your home folder, or to the folder in the environment variable `SMBMOD_CARTS_DIR`.
+The tests can read the optional files there. Both build scripts exclude these two filenames from the server pack
+even if they have been copied into the asset tree.
 
 ## Licence and credits
 
