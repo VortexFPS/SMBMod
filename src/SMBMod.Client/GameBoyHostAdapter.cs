@@ -20,6 +20,13 @@ internal sealed class GameBoyHostAdapter : IGameBoyHost, IP8CartSource
     public void Init()
     {
         Controller = new(this, new P8MemoryStorage(), this);
+        // Read and compile the bundled fallback under mod_init's budget. Stop before the first
+        // Lua instruction. No history, sound, capture or server traffic until the player equips it.
+        if (Controller.Library.Find(GameBoyController.DefaultCart) is { } path)
+        {
+            Controller.Console.Load(path);
+            while (Controller.Console.State == P8State.Loading) Controller.Console.Step();
+        }
         _texture = DynamicTexture.Create(GameBoyScreen.Size, GameBoyScreen.Size);
         if (_texture.IsValid) _texture.Update(Controller.Rgba);
     }
@@ -85,7 +92,7 @@ internal sealed class GameBoyHostAdapter : IGameBoyHost, IP8CartSource
         if (Controller.Update(dt, input) && _texture.IsValid) _texture.Update(Controller.Rgba);
         int count = Controller.ReadAudio(_audio);
         if (count > 0) Mod.PushAudioPcm(0, GameBoyController.SampleRate, _audio.AsSpan(0, count));
-        if (_lastState == Controller.Console.State) return;
+        if (!Controller.IsEquipped || _lastState == Controller.Console.State) return;
         _lastState = Controller.Console.State;
         if (_lastState == P8State.Failed) Mod.Log(Controller.Console.Error, 2);
         if (_lastState == P8State.Running) Mod.Log("PICO-8 running " + Controller.CartName);

@@ -294,8 +294,21 @@ public partial class SandboxTests(ITestOutputHelper output)
         if (!TryStart(out RecordingHost host, out WasmModSandbox sandbox)) return;
         using (sandbox)
         {
+            int reads = host.DataReads;
+            Assert.True(reads > 0);
+            Assert.Empty(host.Sent);
+            Assert.Empty(host.Sounds);
+            Assert.Equal(0, host.Capture);
             Send(sandbox, SmbNetEvents.GameBoyState, SampleMessages.GameBoy(cart: "../../../etc/passwd"));
-            Frames(sandbox, host, 120);
+            host.Draws.Clear();
+            host.Clock += Tick;
+            long start = System.Diagnostics.Stopwatch.GetTimestamp();
+            bool ran = sandbox.Frame(Tick);
+            double milliseconds = System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+            Assert.True(ran, $"frame 0: {sandbox.DisabledReason}");
+            output.WriteLine($"Cold frame {milliseconds:F3} ms");
+            Frames(sandbox, host, 119);
+            Assert.Equal(reads, host.DataReads);
             Assert.Contains("PICO-8 running elephant", host.Logs);
             Stop(sandbox, host);
         }

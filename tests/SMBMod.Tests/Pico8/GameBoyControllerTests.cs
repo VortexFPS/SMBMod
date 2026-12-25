@@ -282,6 +282,7 @@ public class GameBoyControllerTests
         rig.Boy.SetKey(40, true);
         rig.Boy.SetKey(40, true, repeat: true);
         See(2, held: true);
+        rig.Boy.TypeText("x"u8); // still queued when focus is lost
         rig.Boy.ReleaseKeys();
         See(2, held: false);
         rig.Boy.TypeText("\u00e9\u2b05\ufe0f"u8); // two characters: the last mark belongs to the arrow

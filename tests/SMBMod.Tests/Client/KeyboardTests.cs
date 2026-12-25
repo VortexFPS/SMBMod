@@ -108,6 +108,14 @@ public partial class SandboxTests
             Type(sandbox, host, (ModKeyCode)'l', "l");
             Assert.Equal((int)ModInputCapture.Keyboard, host.Capture);
 
+            // Two quick taps sampled in consecutive frames must also open and close the menu.
+            host.Input.JustPressed = (int)ModInputButtons.SecondaryFire;
+            Frames(sandbox, host);
+            Assert.True(host.Drew("Up/Down"));
+            host.Input.JustPressed = (int)ModInputButtons.SecondaryFire;
+            Frames(sandbox, host);
+            Assert.False(host.Drew("Up/Down"));
+
             // Alt-fire still opens the menu. There the letters are shortcuts again, and none reach the cartridge.
             Press(sandbox, host, ModInputButtons.SecondaryFire);
             Assert.True(host.Drew("Up/Down"));
@@ -116,6 +124,7 @@ public partial class SandboxTests
             Frames(sandbox, host, 2);
             AssertTyped(host, '[', ']', 139, 'x', '?', 'l');
             Press(sandbox, host, ModInputButtons.SecondaryFire);
+            Send(sandbox, SmbNetEvents.RadialMenuState, SampleMessages.Radial());
             Key(sandbox, (ModKeyCode)'q');
             Text(sandbox, "q");
             Press(sandbox, host, ModInputButtons.RadialMenu);
@@ -207,6 +216,6 @@ public partial class SandboxTests
         foreach (ModKeyCode code in Enum.GetValues<ModKeyCode>())
             if (code != ModKeyCode.None) Assert.InRange(Scancodes.FromKeyCode((int)code), 4, 231);
         Assert.Equal((40, 42, 43, 76), (Scancodes.FromKeyCode(13), Scancodes.FromKeyCode(8), Scancodes.FromKeyCode(9), Scancodes.FromKeyCode(127)));
-        Assert.All(new[] { 0, 27, 128, 1000, -1, int.MinValue, 0x40000100, int.MaxValue }, code => Assert.Equal(0, Scancodes.FromKeyCode(code)));
+        Assert.All(new[] { 0, 27, 128, 1000, -1, int.MinValue, 0x40000100, 0x40000204, 0x60000004, int.MaxValue }, code => Assert.Equal(0, Scancodes.FromKeyCode(code)));
     }
 }

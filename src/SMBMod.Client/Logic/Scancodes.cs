@@ -3,7 +3,7 @@ namespace SMBMod.Client.Logic;
 /// <summary>Turns the client's key codes (SDL key codes) into the SDL scancodes that PICO-8's stat(28) takes.</summary>
 public static class Scancodes
 {
-    private const int ScancodeBit = 0x40000000, ScancodeMask = 0x1ff;
+    private const int ScancodeBit = 0x40000000;
 
     // By character code, as the keys lie on a US keyboard. On other layouts a key may type what takes Shift there,
     // so those characters are here too, with the key they share.
@@ -24,7 +24,6 @@ public static class Scancodes
     {
         if (keyCode < 0) return 0;
         if (keyCode < Ascii.Length) return Ascii[keyCode];
-        int scancode = keyCode >= ScancodeBit ? keyCode & ScancodeMask : 0;
-        return scancode < 256 ? scancode : 0;
+        return keyCode is >= ScancodeBit and < ScancodeBit + 256 ? keyCode - ScancodeBit : 0;
     }
 }

@@ -19,7 +19,7 @@ public sealed class P8Input
         _ram = memory.Ram;
         memory.DevkitChanged += (old, value) =>
         {
-            if (((old ^ value) & EnableDevkit) != 0) _typedCount = 0;
+            if (((old ^ value) & EnableDevkit) != 0) ReleaseKeys();
         };
     }
 
@@ -67,7 +67,11 @@ public sealed class P8Input
     }
 
     /// <summary>Lets go of every key.</summary>
-    public void ReleaseKeys() => Array.Clear(_keys);
+    public void ReleaseKeys()
+    {
+        Array.Clear(_keys);
+        _typedCount = 0;
+    }
 
     internal bool IsKeyDown(int scancode) => WantsMouse && (uint)scancode < 256 && _keys[scancode];
 

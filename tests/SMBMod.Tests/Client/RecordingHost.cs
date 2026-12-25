@@ -84,8 +84,10 @@ public sealed class RecordingHost(string assets, ModPackScope? scope = null) : I
     public void DestroyDynamicTexture(int texId) => Textures.Remove(texId);
     public void BindViewmodelScreenTexture(int texId, int surfaceSlot) => BoundTexture = texId;
 
+    public int DataReads;
     public int ReadModData(string path, Span<byte> destination)
     {
+        DataReads++;
         if (scope != null) return scope.TryReadInto(path, destination, out int length) ? length : -1;
         string file = Path.Combine(assets, path);
         if (!File.Exists(file)) return -1;

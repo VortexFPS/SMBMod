@@ -50,6 +50,8 @@ public struct GameBoyInput
     /// <summary>Buttons as in btn(): left 1, right 2, up 4, down 8, O 16, X 32.</summary>
     public int Player1, Player2;
     public GameBoyKeys Keys;
+    /// <summary>Press edges already detected by the host, including two taps on consecutive frames.</summary>
+    public GameBoyKeys PressedKeys;
 
     /// <summary>The mouse in screen pixels, 0 to 127; see <see cref="GameBoyController.PointAt"/>.</summary>
     public int MouseX, MouseY;
@@ -404,7 +406,7 @@ public sealed class GameBoyController
         Animate(dt);
         _launchWait -= dt;
 
-        GameBoyKeys pressed = input.Keys & ~_previousKeys;
+        GameBoyKeys pressed = input.PressedKeys | (input.Keys & ~_previousKeys);
         int buttons = input.Player1 & GameButtons, pressedButtons = buttons & ~_previousButtons;
         _previousKeys = input.Keys;
         _previousButtons = buttons;
@@ -560,7 +562,9 @@ public sealed class GameBoyController
 
     private void RunFrames(float dt)
     {
-        int left = MaxInstructionsPerFrame;
+        // The first Lua slice coincides with starting audio and building the cartridge's globals.
+        // Yield long main/_init routines sooner, without throttling ordinary update/draw frames.
+        int left = Console.InInit ? Math.Min(MaxInstructionsPerFrame, 50_000) : MaxInstructionsPerFrame;
         float rate = _raised || _raise >= 0.05f ? Console.FrameRate : Math.Min(LoweredRate, Console.FrameRate);
         _frameTime = Math.Min(_frameTime + dt, MaxFramesPerUpdate / rate);
         for (int frames = 0; frames < MaxFramesPerUpdate && left > 0 && Console.State == P8State.Running;)

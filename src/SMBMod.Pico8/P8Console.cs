@@ -259,7 +259,7 @@ public sealed class P8Console
 
     // ---- running
 
-    private bool InInit => _stage < Stage.Update;
+    internal bool InInit => _stage < Stage.Update;
 
     /// <summary>
     /// Runs up to one frame. True when a frame was finished and <see cref="Pixels"/> changed; false while loading,

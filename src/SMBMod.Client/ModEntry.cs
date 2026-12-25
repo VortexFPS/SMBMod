@@ -113,6 +113,15 @@ internal sealed class SmbClient
     {
         Art.Load();
         _gameBoyHost.Init();
+        // The first state reads and command decoder invocation also pay for the host's JIT.
+        // Prime both without consuming input, advancing the game or drawing visible pixels.
+        _context.Begin(0);
+        Draw.Rect(0, 0, 1, 1, 0);
+        Draw.Text(0, 0, 0, 1, 0, " ");
+        Draw.Line(0, 0, 1, 1, 1, 0);
+        if (Art.GameBoyIcon != 0) Draw.Pic(Art.GameBoyIcon, 0, 0, 1, 1, 0);
+        if (_gameBoyHost.Texture.IsValid) Draw.DynamicTex(_gameBoyHost.Texture, 0, 0, 1, 1, 0);
+        Draw.Flush();
         _bar.Compact = Mod.TryGetCvar("hud_smb_compact", out string compact) && compact is not ("" or "0");
     }
 
@@ -160,10 +169,12 @@ internal sealed class SmbClient
         c.MenuOpen = _shop.IsOpen || _radial.IsOpen;
         // While the console or chat has the keyboard, or the window is not in front, releases come late.
         if ((c.Input.CaptureFlags & Keyboard) == 0) _gameBoyHost.ReleaseKeys();
+        // The Q press that lowers the Game Boy also means "open wheel". Only its owner gets it.
+        bool wasRaised = _gameBoy.IsRaised;
         _gameBoy.Update(c);
         c.GameBoyRaised = _gameBoy.IsRaised;
         _shop.Update(c, !_gameBoy.IsRaised && !_radial.IsOpen);
-        _radial.Update(c, !_gameBoy.IsRaised && !_shop.IsOpen);
+        _radial.Update(c, !wasRaised && !_gameBoy.IsRaised && !_shop.IsOpen);
         _vote.Update(c);
         c.MenuOpen = _shop.IsOpen || _radial.IsOpen;
         SetCapture(_gameBoy.IsRaised ? Keyboard

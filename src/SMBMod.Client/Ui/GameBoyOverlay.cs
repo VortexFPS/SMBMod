@@ -34,8 +34,8 @@ internal sealed class GameBoyOverlay(GameBoyHostAdapter host)
             {
                 pad.Player1 = PicoButtons(input);
                 pad.Player2 = PicoButtons2(input);
-                if (input.WasPressed(ModInputButtons.SecondaryFire)) pad.Keys |= GameBoyKeys.Menu;
-                if (!TakesTyping) pad.Keys |= Shortcuts(input);
+                if (input.WasPressed(ModInputButtons.SecondaryFire)) pad.PressedKeys |= GameBoyKeys.Menu;
+                if (!TakesTyping) pad.PressedKeys |= Shortcuts(input);
                 (pad.MouseX, pad.MouseY) = Controller.PointAt(input.MouseX, input.MouseY, c.Width, c.Height);
                 pad.MouseButtons = (int)input.MouseButtons;
                 pad.Wheel = input.MouseWheelDelta;
