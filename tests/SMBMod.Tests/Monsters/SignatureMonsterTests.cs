@@ -279,7 +279,7 @@ public class SignatureMonsterTests
     [InlineData("2", 4500f)]
     public void ArmagonFightsFromAfarAndUpCloseAndBlowsUp(string skill, float health)
     {
-        using var map = new MonsterMap(null, ("skill", skill));
+        using var map = new MonsterMap(null, ("g_quake_skill", skill));
         Player player = Join(map, new Vector3(0f, 45f, 24f), 9000f);
         Ent armagon = map.Spawn(QuakeMonsterId.Armagon, new Vector3(1000f, 0f, 0f), 180f, player);
         map.Run(0.7f);

@@ -244,7 +244,7 @@ public sealed class CoopTests : IDisposable
         using QuakeTestMap map = ModeFixture.Start(m, x =>
         {
             x.Cvars["deathmatch"] = "1";
-            x.Cvars["skill"] = "3";
+            x.Cvars["g_quake_skill"] = "3";
         });
         Player player = map.Join().Player;
         Assert.Equal(QuakeGametypeId.Instagib, m.Gametype);

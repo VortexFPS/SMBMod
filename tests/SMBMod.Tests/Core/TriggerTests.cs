@@ -346,7 +346,7 @@ public sealed class TriggerTests
     {
         using var map = new QuakeTestMap(m =>
         {
-            m.Cvars["skill"] = skill.ToString();
+            m.Cvars["g_quake_skill"] = skill.ToString();
             m.Cvars["coop"] = mode == "coop" ? "1" : "0";
             m.Cvars["deathmatch"] = mode == "deathmatch" ? "1" : "0";
             m.Add("trigger_relay", new Vector3(0f, 0f, 64f), ("targetname", "relay"), ("spawnflags", flags));

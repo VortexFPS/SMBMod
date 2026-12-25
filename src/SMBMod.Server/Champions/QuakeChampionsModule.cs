@@ -259,6 +259,12 @@ public sealed class QuakeChampionsModule : ISmbServerModule
         c.State.RegenInterval = def.RegenInterval;
         c.State.RotMax = def.RotMax;
         c.State.Champion = (byte)def.Id;
+        Monsters.Ent.Of(player).MChampion = def.Id switch
+        {
+            QuakeChampionId.Floyd => "FloydChamp",
+            QuakeChampionId.Kiwi => "KiwiChamp",
+            _ => def.Id.ToString(),
+        };
         player.MaxHealth = def.MaxHealth + (c.Form == QuakeChampionId.None ? c.HealthUpgrades * 25f : 0f);
         if (ChampionCvars.Models.Bool) Api.Entities.SetModel(player, def.Model);
         Shape(c);

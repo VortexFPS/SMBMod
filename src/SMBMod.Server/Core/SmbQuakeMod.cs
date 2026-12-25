@@ -1,6 +1,12 @@
 using System.Globalization;
 using System.Numerics;
+using SMBMod.Server.Champions;
+using SMBMod.Server.Gametypes;
+using SMBMod.Server.Monsters;
+using SMBMod.Server.Shop;
 using SMBMod.Server.Triggers;
+using SMBMod.Server.Turrets;
+using SMBMod.Server.Vehicles;
 using SMBMod.Server.Weapons;
 using SMBMod.Shared;
 using VortexArena.Common.Framework;
@@ -58,6 +64,29 @@ public sealed class SmbQuakeMod : IVortexServerMod
     /// <summary>The other parts of the mod. Add them before the mod loads.</summary>
     public IList<ISmbServerModule> Modules { get; } = [];
 
+    // Allow callers to supply a configured instance before load, retaining dependency order.
+    private void PrepareModules()
+    {
+        var supplied = Modules.ToList();
+        Modules.Clear();
+        T Install<T>(Func<T> create) where T : class, ISmbServerModule
+        {
+            T module = supplied.OfType<T>().FirstOrDefault() ?? create();
+            supplied.RemoveAll(m => m is T);
+            Modules.Add(module);
+            return module;
+        }
+
+        Install(() => new QuakeMonstersModule());
+        var champions = Install(() => new QuakeChampionsModule());
+        Install(() => new QuakeShopModule(champions));
+        Install(() => new QuakeCommandsModule());
+        Install(() => new QuakeTurretsModule());
+        Install(() => new QuakeVehiclesModule());
+        Install(() => new QuakeGametypesModule());
+        foreach (var module in supplied) Modules.Add(module);
+    }
+
     // ----- life cycle -----
 
     public void OnLoad(IServerModContext context)
@@ -76,6 +105,7 @@ public sealed class SmbQuakeMod : IVortexServerMod
         QuakeTriggerRegistry.RegisterAll(context, World);
         SmbRules.Reset();
         Arsenal.Install(context);
+        PrepareModules();
         AddHooks(context);
         context.RegisterClientCommand("smb_status", ShowStatus, "smb_status: secrets, monsters and rules of this map");
         context.RegisterClientCommand("smb_restart_run", RestartRun, "smb_restart_run: start a slide or JumpsDoneWell run again");
@@ -153,8 +183,10 @@ public sealed class SmbQuakeMod : IVortexServerMod
 
     public void OnUnload()
     {
-        foreach (ISmbServerModule module in Modules)
+        foreach (ISmbServerModule module in Modules.Reverse())
             Guard(module, module.OnUnload);
+        Game.LevelChangeRequested -= ChangeLevel;
+        _failures.Clear();
         foreach (QuakePlayerState state in Game.Players.All)
             QuakeGrapple.Release(state);
         Arsenal.Uninstall();
@@ -295,7 +327,7 @@ public sealed class SmbQuakeMod : IVortexServerMod
         if (Game.Mode == QuakeGameMode.Slide)
             SlideMovement.UpdateBoard(Game, state, player.ButtonCrouch, now);
         if (Game.Mode == QuakeGameMode.JumpsDoneWell)
-            JumpRunMovement.UpdateSword(Game, state, player.WeaponState(new WeaponSlot(0)).ButtonAttack, now);
+            JumpRunMovement.UpdateSword(Game, state, PlayerKeys.Attack(player), now);
         QuakeGrapple.Update(Game, state, player.OffhandFirePressed, now);
         return false;
     }

@@ -273,8 +273,10 @@ public sealed class WeaponFiringTests : IDisposable
         _arena.Run(0.6f);
         cannon.Touch!(cannon, p);
         Assert.Equal(cannon, p.Smb().Cannon);
-        p.WeaponState(new WeaponSlot(0)).ButtonAttack = true;
-        _arena.Run(0.4f, () => p.WeaponState(new WeaponSlot(0)).ButtonAttack = p.Smb().Cannon is not null);
+        // The weapon driver has already cleared the slot by the time the cannon thinks.
+        Assert.False(p.WeaponState(new WeaponSlot(0)).ButtonAttack);
+        p.PressedKeys = 1 << 6;
+        _arena.Run(0.4f, () => p.PressedKeys = p.Smb().Cannon is not null ? 1 << 6 : 0);
         Assert.Null(p.Smb().Cannon);
         Assert.True(p.Velocity.X > 1900f);
         Entity target = _arena.Monster(40f, health: 5000f);

@@ -1,3 +1,4 @@
+using PlayerKeys = SMBMod.Server.Core.PlayerKeys;
 using System.Numerics;
 using SMBMod.Server.StatusEffects;
 using SMBMod.Shared.Catalogs;
@@ -515,7 +516,7 @@ internal static class ClockworkEgg
         if (player.IsFreed || player.Smb().BodyDouble != j.Double) { Qc.Remove(clock); Drop(j); return; }
         bool dead = !Qc.IsAlive(player);
         WeaponContext c = QuakeWeaponRegistry.Context(player, 0);
-        bool fire = player.WeaponState(new WeaponSlot(0)).ButtonAttack && c.Ready;
+        bool fire = PlayerKeys.Attack(player) && c.Ready;
         bool touched = Qc.InRadius(player.Origin, 24f).Any(it => it != player && it != j.Double && (Qc.IsMonster(it) || Qc.IsPlayer(it))
             && Qc.Damageable(it) && Qc.ValidTarget(it, player));
         if (!dead && !fire && !touched && Qc.Time < j.Until) { Qc.ThinkIn(clock, 0.01f, self => Steer(self, player, j)); return; }

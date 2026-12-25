@@ -49,7 +49,7 @@ public static class QuakeCvars
     // ----- game rules -----
     public static readonly QuakeCvar Coop = Add("coop", "0", "Cooperative play: map entities marked single player only are left out");
     public static readonly QuakeCvar Deathmatch = Add("deathmatch", "1", "Deathmatch rules: map entities marked not in deathmatch are left out");
-    public static readonly QuakeCvar Skill = Add("skill", "1", "Quake skill: 0 easy, 1 normal, 2 hard, 3 nightmare");
+    public static readonly QuakeCvar Skill = Add("g_quake_skill", "1", "Quake skill: 0 easy, 1 normal, 2 hard, 3 nightmare");
     public static readonly QuakeCvar Mode = Add("g_quake_mode", "", "Special movement mode: empty (none), slide, skate or jdw (JumpsDoneWell)");
     public static readonly QuakeCvar WorldType = Add("g_quake_worldtype", "-1", "Overrides the map's worldtype (0 medieval, 1 metal, 2 base, 3 hub, 4 skate, 5 slide, 6 dodgeball); -1 uses the map");
     public static readonly QuakeCvar MessageRange = Add("g_quake_message_range", "512", "Distance within which other players also read a trigger's message");

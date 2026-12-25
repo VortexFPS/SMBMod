@@ -1,5 +1,11 @@
 using System.Numerics;
+using SMBMod.Server.Champions;
 using SMBMod.Server.Core;
+using SMBMod.Server.Gametypes;
+using SMBMod.Server.Monsters;
+using SMBMod.Server.Shop;
+using SMBMod.Server.Turrets;
+using SMBMod.Server.Vehicles;
 using SMBMod.Server.Triggers;
 using SMBMod.Shared;
 using VortexArena.Common.Gameplay;
@@ -121,15 +127,44 @@ public sealed class SmbQuakeModTests
         Assert.Equal(3f, effect.Z);
     }
 
+    [Fact]
+    public void DefaultModulesShareOneChampionAndReleaseTheirCallbacks()
+    {
+        var champions = new QuakeChampionsModule();
+        using (var map = new QuakeTestMap(m =>
+        {
+            m.Cvars["skill"] = "8";
+            m.Mod.Modules.Add(champions);
+            m.Mod.Modules.Add(new QuakeChampionsModule());
+        }, registerContent: true))
+        {
+            Assert.Equal(QuakeSkill.Normal, map.Game.Skill);
+            Assert.Collection(map.Mod.Modules,
+                m => Assert.IsType<QuakeMonstersModule>(m),
+                m => Assert.Same(champions, m),
+                m => Assert.IsType<QuakeShopModule>(m),
+                m => Assert.IsType<QuakeCommandsModule>(m),
+                m => Assert.IsType<QuakeTurretsModule>(m),
+                m => Assert.IsType<QuakeVehiclesModule>(m),
+                m => Assert.IsType<QuakeGametypesModule>(m));
+            var elf = QuakePresents.SpawnMonster!(QuakePresents.ElfClass, new Vector3(500f, 0f, 32f));
+            Assert.Equal("elf", QuakeMonsterRegistry.Of(elf)?.NetName);
+        }
+        Assert.Null(QuakePresents.SpawnMonster);
+        Assert.Null(JesterBehavior.ChangeTowerLevel);
+        Assert.Null(Server.Items.QuakeItemManager.ReviveAll);
+    }
+
     private sealed class ProbeModule : ISmbServerModule
     {
+        public const byte MessageId = 249;
         public List<byte[]> Received { get; } = [];
         public string Map { get; private set; } = "";
         public int Ticks { get; private set; }
         public bool Unloaded { get; private set; }
 
         public void OnLoad(SmbQuakeMod mod, IServerModContext context)
-            => mod.RegisterMessage(SmbNetEvents.C2S_ShopPurchase, (_, payload) => Received.Add(payload.ToArray()));
+            => mod.RegisterMessage(ProbeModule.MessageId, (_, payload) => Received.Add(payload.ToArray()));
 
         public void OnMapStart(string mapName) => Map = mapName;
         public void OnTick(float dt) => Ticks++;
@@ -143,10 +178,10 @@ public sealed class SmbQuakeModTests
         using var map = new QuakeTestMap(m => m.Mod.Modules.Add(probe));
         var (player, _, _) = map.Join();
         map.Host.PeerIdProvider = p => p == player ? 3 : -1;
-        map.Transport.Receive(3, SmbNetEvents.C2S_ShopPurchase, 9, 8);
+        map.Transport.Receive(3, ProbeModule.MessageId, 9, 8);
         map.Transport.Receive(3, 250, 1);
         map.Transport.Receive(3);
-        map.Transport.Receive(99, SmbNetEvents.C2S_ShopPurchase, 1);
+        map.Transport.Receive(99, ProbeModule.MessageId, 1);
         map.Run(0.2f);
 
         Assert.Equal("testmap", probe.Map);

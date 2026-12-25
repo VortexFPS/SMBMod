@@ -334,7 +334,7 @@ public static partial class QuakeItemManager
                 for (int i = 0; i < 3; i++) VengeanceSphere.Spawn(player, place);
                 player.Smb().NextSphereStrike = Qc.Time + 0.5f;
                 break;
-            case QuakeItemId.Revival when SmbRules.Horde:
+            case QuakeItemId.Revival when SmbRules.Horde || SmbRules.Coop:
                 ReviveAll?.Invoke();
                 break;
         }

@@ -1,5 +1,7 @@
 using System.Numerics;
+using SMBMod.Server.Champions;
 using SMBMod.Server.Gametypes;
+using SMBMod.Server.Shop;
 using SMBMod.Server.Turrets;
 using SMBMod.Server.Weapons;
 using SMBMod.Shared;
@@ -28,6 +30,17 @@ public sealed class TowerDefenseTests
     {
         for (float t = 0f; t < seconds && td.Phase != phase; t += 0.1f) map.Run(0.1f);
         Assert.Equal(phase, td.Phase);
+    }
+
+    [Fact]
+    public void BuilderFollowsTheCurrentChampionEvenWhenItsEnumNameDiffers()
+    {
+        using var fixture = new Champions.ChampionFixture();
+        TurretBuilder builder = fixture.Map.Mod.Modules.OfType<QuakeTurretsModule>().Single().Builder;
+        fixture.Champion.Transform(QuakeChampionId.PoopHead, 0f, 100f);
+        Assert.Equal(QuakeTurretId.Potty, builder.Selected(fixture.Player).Id);
+        fixture.Champion.EndForm();
+        Assert.Equal("Ranger", builder.Selected(fixture.Player).Champion);
     }
 
     [Fact]
@@ -134,13 +147,20 @@ public sealed class TowerDefenseTests
         Assert.Equal(BuildResult.Done, tool.Use(player));
         Assert.Equal(turret.Edict.MaxHealth * 0.6f, turret.Edict.Health, 0.5f);
 
-        tool.Select(player, (int)BuildTool.Upgrade);
+        QuakeRadialMenu menu = Assert.IsType<QuakeRadialMenu>(QuakeRadialMenus.For(player));
+        Assert.Equal(QuakeRadialMenus.Tool, menu.Id);
+        menu.Choose(player, (int)BuildTool.Upgrade);
+        Assert.Equal((int)BuildTool.Upgrade, menu.Current(player));
         map.Run(0.5f);
         int fuel = m.Turrets.Fuel.Of(player);
         Assert.Equal(BuildResult.Done, tool.Use(player));
         Assert.Equal(1, turret.Level);
         Assert.Equal(fuel - QuakeTurrets.UpgradeCost(0), m.Turrets.Fuel.Of(player));
 
+        JesterBehavior.ChangeTowerLevel!(player, -1);
+        Assert.Equal(0, turret.Level);
+        JesterBehavior.ChangeTowerLevel!(player, 1);
+        Assert.Equal(1, turret.Level);
         tool.Select(player, (int)BuildTool.Sell);
         map.Run(0.7f);
         int worth = TurretBuilder.Worth(turret);

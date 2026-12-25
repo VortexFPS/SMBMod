@@ -92,7 +92,9 @@ public sealed class QuakeMonstersModule : ISmbServerModule
         });
 
         _output = new QuakeMonsterOutput(mod, context);
-        _transformations = new QuakeMonsterTransformations(mod, context);
+        _transformations = new QuakeMonsterTransformations(mod.Modules.OfType<Champions.QuakeChampionsModule>().Single());
+        Shop.QuakePresents.SpawnMonster = static (name, origin) =>
+            QuakeMonsterRegistry.Find(name) is { } def ? QuakeMonsterRegistry.Spawn(def.Id, origin) : null;
         _summon = Summon;
         Qc.SummonAlly = _summon;
         _powerBefore = Star.PowerOf;
@@ -114,7 +116,6 @@ public sealed class QuakeMonstersModule : ISmbServerModule
         else if (!_started && _waiting.Count > 0) Start();
         RunHands();
         HitAtMuzzle();
-        _transformations.Update(dt);
         List<Ent> monsters = MonsterEnts();
         HurtByContents();
         Settle(monsters);
@@ -125,7 +126,7 @@ public sealed class QuakeMonstersModule : ISmbServerModule
 
     public void OnUnload()
     {
-        _transformations.Clear();
+        Shop.QuakePresents.SpawnMonster = null;
         if (Qc.SummonAlly == _summon) Qc.SummonAlly = null;
         if (_powerBefore is not null) Star.PowerOf = _powerBefore;
         foreach ((string name, Action<WeaponContext, bool> ability) in _abilities)
@@ -387,6 +388,8 @@ public sealed class QuakeMonstersModule : ISmbServerModule
     {
         foreach (QuakeMonsterScript script in Monsters.All)
         {
+            // KirbyAbilities owns both transformation powers, including their attack timing.
+            if (script.Def.Id is QuakeMonsterId.Floyd or QuakeMonsterId.Kiwi) continue;
             if (script.StarFire is not { } fire || !script.StarValid) continue;
             Add(script.Def, (c, held) =>
             {
@@ -395,10 +398,6 @@ public sealed class QuakeMonstersModule : ISmbServerModule
                 fire(script, actor, Slot.Weapon);
             });
         }
-        Add(QuakeMonsters.Get(QuakeMonsterId.Floyd), (c, _) => _transformations.BecomeByStar(c.Actor, "floyd"));
-        if (!_abilities.Exists(static pair => pair.Name == "monster_kiwi"))
-            AddName("monster_kiwi", (c, _) => _transformations.BecomeByStar(c.Actor, "kiwi"));
-
         void Add(QuakeMonsterDef def, Action<WeaponContext, bool> ability)
         {
             foreach (string name in def.Aliases.Prepend(def.MapClassname)) AddName(name, ability);

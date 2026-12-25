@@ -92,7 +92,7 @@ public sealed class QuakeGametypesModule : ISmbServerModule
         foreach (QuakeCvar cvar in Cvars) context.RegisterCvar(cvar.Name, cvar.Default, cvar.Help);
         WaveRecords records = new();
         records.Open(context.ModDirectory);
-        _spawner = new WaveSpawner(mod.World);
+        _spawner = new WaveSpawner();
         Horde = new Horde(mod, _spawner, Keys, records, new WaveBroadcast(context));
         Dodgeball = new Dodgeball(mod);
         Rogue = new RogueTeamplay(mod);
@@ -110,7 +110,11 @@ public sealed class QuakeGametypesModule : ISmbServerModule
         mod.Game.LevelChangeRequested += OnLevelChange;
         QuakeDamageRules.Killed += OnKilled;
         QuakeItemManager.PickedUp += Horde.PickedUp;
-        QuakeItemManager.ReviveAll = Horde.ReviveAll;
+        QuakeItemManager.ReviveAll = () =>
+        {
+            if (Horde.HasManager) Horde.ReviveAll();
+            else PlayerRespawn.ReviveAll();
+        };
         context.AddHook<MutatorHooks.DamageCalculateArgs>(MutatorHooks.DamageCalculate, OnDamage, HookOrder.Last);
     }
 
@@ -125,7 +129,6 @@ public sealed class QuakeGametypesModule : ISmbServerModule
         InHorde("info_monster_start_boss", map => Horde.SpawnMonsterPoint(map, HordeSpawnKind.Boss));
         InHorde("info_horde_ammo", map => Horde.SpawnSupply(map, ammo: true));
         InHorde("info_horde_item", map => Horde.SpawnSupply(map, ammo: false));
-        InHorde("info_horde_shop", Horde.SpawnShop);
         InHorde("info_horde_key", Horde.SpawnKeyPoint);
         InHorde("info_horde_squad", map => Horde.SpawnSquad(map, HordeSpawnKind.Normal));
         InHorde("info_horde_squad_ranged", map => Horde.SpawnSquad(map, HordeSpawnKind.Ranged));
@@ -221,7 +224,6 @@ public sealed class QuakeGametypesModule : ISmbServerModule
         TimeMachine.Clear();
         Songs.Clear();
         Keys.Clear();
-        _spawner.Clear();
     }
 
     // ----- players -----

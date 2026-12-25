@@ -425,15 +425,14 @@ public sealed class CommandsTests
     [Fact]
     public void AllModulesRunTogether()
     {
-        // The setup the finished mod will have: every part in one server.
         using CommandsFixture f = new(2, m => m.Mod.Modules.Add(new QuakeShopModule(m.Mod.Modules.OfType<QuakeChampionsModule>().Single())));
-        Assert.Equal(3, f.Map.Mod.Modules.Count);
+        Assert.Equal(7, f.Map.Mod.Modules.Count);
         Assert.True(f.Champions.Select(f.Player, QuakeChampionId.Kirby));
         f.Type(0, "callvote champions off");
         f.Type(1, "vote yes");
         f.Map.Run(1f);
         Assert.Equal(QuakeVoteResult.Accepted, f.Votes.Last);
         Assert.Equal(QuakeChampionId.Ranger, f.Champions.Of(f.Player).Id);
-        Assert.Equal(3, f.Map.Mod.Modules.Count);
+        Assert.Equal(7, f.Map.Mod.Modules.Count);
     }
 }

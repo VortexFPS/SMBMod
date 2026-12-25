@@ -24,8 +24,6 @@ public sealed class CommandsFixture : IDisposable
             m.Mod.Modules.Add(Module);
             m.Cvars["sv_quake_season"] = "none";
             m.Cvars["sv_vote_gamestart"] = "1";
-            // The host uses the same setting for its bots, at 8.
-            m.Cvars["skill"] = "1";
             m.Cvars["sv_eventlog"] = "0";
             prepare?.Invoke(m);
         }, registerContent: true);

@@ -23,8 +23,6 @@ public sealed class MonsterMap : IDisposable
             map.Mod.Modules.Add(new QuakeMonstersModule());
             map.Cvars["deathmatch"] = "0";
             map.Cvars["sv_quake_season"] = "0";
-            // The host has its own use for this one: how good the bots are, 8 without a setting.
-            map.Cvars["skill"] = "1";
             foreach ((string name, string value) in cvars) map.Cvars[name] = value;
             prepare?.Invoke(map);
         }, registerContent: true);

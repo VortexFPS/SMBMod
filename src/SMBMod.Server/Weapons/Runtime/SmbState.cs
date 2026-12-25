@@ -182,6 +182,7 @@ public static class SmbRules
     public static int Deathmatch { get; set; }
     public static bool Coop { get; set; }
     public static bool Horde { get; set; }
+    public static bool TowerDefense { get; set; }
     public static bool Dodgeball { get; set; }
     public static int Skill { get; set; } = 1;
     /// <summary>0 medieval, 1 metal (runic), 2 base.</summary>
@@ -204,7 +205,7 @@ public static class SmbRules
     public static void Reset()
     {
         Deathmatch = 0;
-        Coop = Horde = Dodgeball = RogueMap = Slide = InstanceBackpacks = false;
+        Coop = Horde = TowerDefense = Dodgeball = RogueMap = Slide = InstanceBackpacks = false;
         MapName = "";
         Skill = 1;
         WorldType = ServerFlags = 0;

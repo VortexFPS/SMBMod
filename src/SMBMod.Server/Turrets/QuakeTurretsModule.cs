@@ -1,5 +1,8 @@
+using System.Numerics;
+using SMBMod.Server.Champions;
 using SMBMod.Server.Core;
 using SMBMod.Server.Gametypes;
+using SMBMod.Server.Shop;
 using SMBMod.Server.Weapons;
 using SMBMod.Shared.Catalogs;
 using VortexArena.Common.Framework;
@@ -26,11 +29,6 @@ public sealed class QuakeTurretsModule : ISmbServerModule
 
     private static readonly QuakeCvar[] Cvars = [BuildTime, Majority, WaveLimit, UnitLimit, BuildRange, RepairCost, MostFuel, MostLoot];
 
-    /// <summary>Champions by the number a player's state carries, from 1.</summary>
-    private static readonly string[] Champions =
-        ("Ranger BanjoKazooie Bean BigJohn Caleb Chief Clippy Corrupted CrazyDave Demon Dingus Doom Dryad Duck Duke Dusk Enyo Erebus FloydChamp Galena Goat Gordon "
-        + "Grinch Jester Katria Keen Keyleth Kirby KiwiChamp Mario MasterShake Mermaid Mime Monkey Nyx Papyrus Pepsiman Poop Ranger Shantae Sorlag Squire Steve V1 Valkyrie").Split(' ');
-
     private SmbQuakeMod _mod = null!;
     private WaveSpawner _spawner = null!;
 
@@ -44,11 +42,28 @@ public sealed class QuakeTurretsModule : ISmbServerModule
         foreach (QuakeCvar cvar in Cvars) context.RegisterCvar(cvar.Name, cvar.Default, cvar.Help);
         WaveRecords records = new();
         records.Open(context.ModDirectory);
-        _spawner = new WaveSpawner(mod.World);
+        _spawner = new WaveSpawner();
         Defense = new TowerDefense(Turrets, mod, _spawner, records, new WaveBroadcast(context));
+        var champions = mod.Modules.OfType<QuakeChampionsModule>().Single();
         Builder = new TurretBuilder(Turrets)
         {
-            ChampionOf = player => mod.Game.Players.Find(player) is { } state && state.Champion < Champions.Length ? Champions[state.Champion] : "Ranger",
+            ChampionOf = player => champions.Find(player)?.Def.NetName ?? "Ranger",
+        };
+        QuakeRadialMenus.HoldsBuildTool = p => Builder.ModeOf(p) == BuildMode.Tool;
+        QuakeRadialMenus.BuildTool = p => (int)Builder.ToolOf(p);
+        QuakeRadialMenus.SetBuildTool = Builder.Select;
+        JesterBehavior.ChangeTowerLevel = (player, delta) =>
+        {
+            float Distance(QuakeTurret t) => Vector3.Distance(player.Origin,
+                Vector3.Clamp(player.Origin, t.Edict.AbsMin, t.Edict.AbsMax));
+            var tower = Turrets.All.Where(static t => t.IsAlive).MinBy(Distance);
+            if (tower is null || Distance(tower) > BuildRange.Value) return;
+            if (delta > 0) Turrets.Upgrade(tower);
+            else if (delta < 0 && tower.Level > 0)
+            {
+                tower.Level--;
+                tower.ApplyLevel();
+            }
         };
         Turrets.DropItem = origin => Defense.DropItem(origin);
         Turrets.SpawnMonster = (name, origin, yaw) => WaveMonsters.Find(name) is { } monster ? _spawner.Spawn(monster, origin, yaw, QuakeTurretSystem.MonsterGroup) : null;
@@ -97,10 +112,13 @@ public sealed class QuakeTurretsModule : ISmbServerModule
 
     public void OnUnload()
     {
+        JesterBehavior.ChangeTowerLevel = null;
+        QuakeRadialMenus.HoldsBuildTool = static _ => false;
+        QuakeRadialMenus.BuildTool = static _ => 0;
+        QuakeRadialMenus.SetBuildTool = static (_, _) => { };
         QuakeDamageRules.Killed -= Defense.CreditKill;
         Turrets.Clear();
         Builder.Clear();
-        _spawner.Clear();
     }
 
     private bool Place(QuakeTurretDef def, MapEntitySpawnContext map)

@@ -100,7 +100,7 @@ public sealed class ChampionPlayer
     /// <summary>Velocity before this frame's collisions, for telling what a bump was like.</summary>
     internal Vector3 LastVelocity;
     internal float LastArmor;
-    public bool Firing => Player.WeaponState(new WeaponSlot(0)).ButtonAttack;
+    public bool Firing => PlayerKeys.Attack(Player);
     public bool Firing2 => Player.ButtonAttack2;
     public bool JumpDown => State.JumpPressed;
     public bool OnGround => QuakeGame.OnGround(Player);

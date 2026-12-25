@@ -42,9 +42,9 @@ public static class TowerDefenseWaves
     }
 
     /// <summary>Reads "12 grunt 2 enforcer"; names nobody knows are left out.</summary>
-    public static List<(WaveMonster Monster, int Count)> Parse(string list)
+    public static List<(QuakeMonsterDef Monster, int Count)> Parse(string list)
     {
-        List<(WaveMonster, int)> found = [];
+        List<(QuakeMonsterDef, int)> found = [];
         string[] words = list.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         for (int i = 0; i + 1 < words.Length; i += 2)
             if (int.TryParse(words[i], out int count) && count > 0 && WaveMonsters.Find(words[i + 1]) is { } monster) found.Add((monster, count));

@@ -2,6 +2,7 @@ using System.Numerics;
 using SMBMod.Server.Core;
 using SMBMod.Server.Gametypes;
 using SMBMod.Server.Items;
+using SMBMod.Server.Monsters;
 using SMBMod.Server.Triggers;
 using SMBMod.Server.Weapons;
 using SMBMod.Shared;
@@ -56,7 +57,7 @@ public sealed class TowerDefense(QuakeTurretSystem turrets, SmbQuakeMod mod, Wav
         public int Wave;
         public string Target = "";
         public float NextAt;
-        public readonly List<(WaveMonster Monster, int Left)> Queue = [];
+        public readonly List<(QuakeMonsterDef Monster, int Left)> Queue = [];
     }
 
     private sealed class WaveList
@@ -73,10 +74,10 @@ public sealed class TowerDefense(QuakeTurretSystem turrets, SmbQuakeMod mod, Wav
         public float RemoveAt = float.PositiveInfinity;
     }
 
-    private sealed class Attacker(Entity edict, WaveMonster kind, string goal, float speed)
+    private sealed class Attacker(Entity edict, QuakeMonsterDef kind, string goal, float speed)
     {
         public Entity Edict { get; } = edict;
-        public WaveMonster Kind { get; } = kind;
+        public QuakeMonsterDef Kind { get; } = kind;
         /// <summary>The map entity it walks to next; empty = straight to the nearest tower.</summary>
         public string Goal = goal;
         public float Speed = speed;
@@ -132,7 +133,7 @@ public sealed class TowerDefense(QuakeTurretSystem turrets, SmbQuakeMod mod, Wav
             mod.World.Warn("The map has more than one td_manager; only the first counts.");
             return true;
         }
-        HasManager = true;
+        HasManager = SmbRules.TowerDefense = true;
         _flags = map.GetInt("spawnflags");
         Skill = Math.Clamp(map.Fields.ContainsKey("cnt") ? map.GetInt("cnt") : (int)mod.Game.Skill, 0, 3);
         _delay = map.Fields.ContainsKey("delay") ? map.GetFloat("delay") : QuakeTurretsModule.BuildTime.Value;
@@ -177,6 +178,7 @@ public sealed class TowerDefense(QuakeTurretSystem turrets, SmbQuakeMod mod, Wav
         Entity e = map.Entity ??= Qc.Spawn(map.ClassName, map.Origin);
         SmbStates.Forget(e);
         e.ClassName = "td_tower";
+        Ent.Of(e).MonsterAttack = true;
         e.Solid = Solid.BBox;
         e.MoveType = MoveType.None;
         if (map.GetString("model") is { Length: > 0 } model) Api.Entities.SetModel(e, model);
@@ -290,15 +292,15 @@ public sealed class TowerDefense(QuakeTurretSystem turrets, SmbQuakeMod mod, Wav
     {
         MonstersTotal = MonstersKilled = 0;
         foreach (SpawnPoint point in _points) point.Queue.Clear();
-        List<(WaveMonster Monster, int Count, string Target)> coming = [];
+        List<(QuakeMonsterDef Monster, int Count, string Target)> coming = [];
         int miniBosses = Qc.Random() < 0.75f ? 1 : 2;
         foreach (WaveList wave in _waves.Where(w => w.Wave <= Wave))
         {
-            foreach ((WaveMonster monster, int listed) in TowerDefenseWaves.Parse(wave.Monsters))
+            foreach ((QuakeMonsterDef monster, int listed) in TowerDefenseWaves.Parse(wave.Monsters))
             {
                 int count = listed;
                 if (wave.Wave != Wave) count += (int)MathF.Round((Wave - wave.Wave) * wave.Wave * 0.5f);
-                if (!monster.Has(WaveMonsterFlags.Boss)) count = Math.Max(1, (int)MathF.Round(count * Scale));
+                if (!monster.Has(QuakeMonsterFlags.Boss)) count = Math.Max(1, (int)MathF.Round(count * Scale));
                 coming.Add((monster, count, wave.Target));
             }
             if (special.Length > 0 && miniBosses > 0 && Qc.Random() < 0.33f)
@@ -309,11 +311,11 @@ public sealed class TowerDefense(QuakeTurretSystem turrets, SmbQuakeMod mod, Wav
         }
         if (IsBossWave && (_flags & NoBoss) == 0)
         {
-            WaveMonster[] bosses = [.. WaveMonsters.All.Where(static m => m.Has(WaveMonsterFlags.Boss)
-                && !m.Has(WaveMonsterFlags.Hidden) && !m.Has(WaveMonsterFlags.Stationary) && !m.Has(WaveMonsterFlags.Part))];
+            QuakeMonsterDef[] bosses = [.. WaveMonsters.All.Where(static m => m.Has(QuakeMonsterFlags.Boss)
+                && !m.Has(QuakeMonsterFlags.Hidden) && !m.Has(QuakeMonsterFlags.Stationary) && !m.Has(QuakeMonsterFlags.Part))];
             coming.Add((bosses[Qc.RandomInt(bosses.Length)], 1, ""));
         }
-        foreach ((WaveMonster monster, int count, string target) in coming)
+        foreach ((QuakeMonsterDef monster, int count, string target) in coming)
         {
             List<SpawnPoint> ways = PointsFor(monster, target);
             if (ways.Count == 0) continue;
@@ -322,19 +324,19 @@ public sealed class TowerDefense(QuakeTurretSystem turrets, SmbQuakeMod mod, Wav
                 if (each + (i < more ? 1 : 0) is > 0 and var share) ways[i].Queue.Add((monster, share));
             MonstersTotal += count;
         }
-        if (!_toldFlying && coming.Exists(static c => c.Monster.Has(WaveMonsterFlags.Fly)))
+        if (!_toldFlying && coming.Exists(static c => c.Monster.Has(QuakeMonsterFlags.Fly)))
         {
             _toldFlying = true;
             Tell(QuakeNotificationId.CenterBewareSkies);
         }
     }
 
-    private List<SpawnPoint> PointsFor(WaveMonster monster, string target)
+    private List<SpawnPoint> PointsFor(QuakeMonsterDef monster, string target)
     {
         List<SpawnPoint> open = _points.FindAll(p => p.Wave <= Wave);
         if (target.Length > 0 && open.FindAll(p => p.Edict.TargetName == target) is { Count: > 0 } named) return named;
-        TowerSpawnKind kind = monster.Has(WaveMonsterFlags.Boss) ? TowerSpawnKind.Boss : monster.Has(WaveMonsterFlags.Fly) ? TowerSpawnKind.Flying
-            : monster.Has(WaveMonsterFlags.Swim) ? TowerSpawnKind.Swimming : TowerSpawnKind.Normal;
+        TowerSpawnKind kind = monster.Has(QuakeMonsterFlags.Boss) ? TowerSpawnKind.Boss : monster.Has(QuakeMonsterFlags.Fly) ? TowerSpawnKind.Flying
+            : monster.Has(QuakeMonsterFlags.Swim) ? TowerSpawnKind.Swimming : TowerSpawnKind.Normal;
         List<SpawnPoint> fitting = open.FindAll(p => p.Kind == kind);
         // Maps without a way of their own for these let them in with the others.
         return fitting.Count > 0 || kind == TowerSpawnKind.Swimming ? fitting : open.FindAll(static p => p.Kind == TowerSpawnKind.Normal);
@@ -476,7 +478,7 @@ public sealed class TowerDefense(QuakeTurretSystem turrets, SmbQuakeMod mod, Wav
     private void Report(bool force = false)
     {
         HordeWaveMessage m = broadcast.Message;
-        Attacker? boss = _attackers.Find(static a => a.Kind.Has(WaveMonsterFlags.Boss));
+        Attacker? boss = _attackers.Find(static a => a.Kind.Has(QuakeMonsterFlags.Boss));
         m.Flags = WaveFlags.Active | WaveFlags.TowerDefence | (boss is not null || IsBossWave ? WaveFlags.Boss : 0);
         m.Phase = Phase switch
         {
@@ -501,10 +503,10 @@ public sealed class TowerDefense(QuakeTurretSystem turrets, SmbQuakeMod mod, Wav
             if (point.Queue.Count == 0 || Qc.Time < point.NextAt) continue;
             point.NextAt = Qc.Time + 0.25f + _spawnEvery * Qc.Random();
             int pick = Qc.RandomInt(point.Queue.Count);
-            (WaveMonster kind, int left) = point.Queue[pick];
+            (QuakeMonsterDef kind, int left) = point.Queue[pick];
             if (left <= 1) point.Queue.RemoveAt(pick);
             else point.Queue[pick] = (kind, left - 1);
-            bool boss = kind.Has(WaveMonsterFlags.Boss);
+            bool boss = kind.Has(QuakeMonsterFlags.Boss);
             float more = Scale * (Skill + 1) * Wave;
             Entity? body = spawner.Spawn(kind, point.Edict.Origin, point.Edict.Angles.Y, QuakeTurretSystem.MonsterGroup, boss ? 1f : 1f + 0.02f * more);
             if (body is null)
@@ -514,12 +516,7 @@ public sealed class TowerDefense(QuakeTurretSystem turrets, SmbQuakeMod mod, Wav
                 continue;
             }
             float speed = boss ? 1f : Math.Clamp(1f + 0.04f * more, 1f, 5f);
-            if (MonsterAI.StateOf(body) is { } ai)
-            {
-                ai.WalkSpeed *= speed;
-                ai.RunSpeed *= speed;
-            }
-            if (!kind.Has(WaveMonsterFlags.Fly)) turrets.MakeInvincible(body, 2.2f);
+            if (!kind.Has(QuakeMonsterFlags.Fly)) turrets.MakeInvincible(body, 2.2f);
             mod.World.TeleportFog(point.Edict.Origin);
             _attackers.Add(new Attacker(body, kind, point.Target, speed));
         }
@@ -540,14 +537,27 @@ public sealed class TowerDefense(QuakeTurretSystem turrets, SmbQuakeMod mod, Wav
                 if (Qc.Random() < 0.15f) DropItem(Qc.Center(e));
                 continue;
             }
-            if (MonsterAI.StateOf(e) is not { } ai) continue;
+            if (a.Kind.Has(QuakeMonsterFlags.Boss)) continue;
             Vector3 goal = NextGoal(a);
             if (goal == Vector3.Zero) continue;
-            ai.MonsterMoveTo = goal;
             if (e.Enemy is not null && !e.Enemy.IsFreed && e.Enemy.Health > 0f) continue;
             Entity? prey = Qc.InRadius(e.Origin, NoticeTower).Find(it => IsTower(it) && it.Health > 0f)
                 ?? Qc.InRadius(e.Origin, NoticeTurret).Find(it => turrets.Of(it) is { IsAlive: true } && it.Solid == Solid.BBox && (it.Flags & EntFlags.NoTarget) == 0);
-            if (prey is not null) e.Enemy = prey;
+            Ent monster = Ent.Of(e);
+            if (prey is not null)
+            {
+                monster.Enemy = Ent.Of(prey);
+                monster.Enemy.MonsterAttack = true;
+                QuakeMonsterAi.FoundTarget(monster);
+            }
+            else
+            {
+                Vector3 way = goal - e.Origin;
+                float yaw = MathF.Atan2(way.Y, way.X) * (180f / MathF.PI);
+                // Some scripts encode movement only in animation frames, leaving catalog speed zero.
+                float speed = a.Kind.Speed > 0f ? a.Kind.Speed : 100f;
+                QuakeMonsterAi.TWalkmove(monster, yaw, speed * a.Speed * Qc.FrameTime);
+            }
         }
     }
 
@@ -560,7 +570,7 @@ public sealed class TowerDefense(QuakeTurretSystem turrets, SmbQuakeMod mod, Wav
             Entity mark = next[0];
             if (IsTower(mark)) return mark.Health > 0f ? Qc.Center(mark) : Vector3.Zero;
             Vector3 way = mark.Origin - a.Edict.Origin;
-            if (!a.Kind.Has(WaveMonsterFlags.Fly)) way.Z = 0f;
+            if (!a.Kind.Has(QuakeMonsterFlags.Fly)) way.Z = 0f;
             if (way.Length() > WaypointReach) return mark.Origin;
             a.Goal = mark.Target ?? "";
         }
@@ -577,7 +587,7 @@ public sealed class TowerDefense(QuakeTurretSystem turrets, SmbQuakeMod mod, Wav
         DefenderScore score = ScoreOf(player);
         if (player == killer) score.Kills++;
         else score.TurretKills++;
-        if (dead.Kind.Has(WaveMonsterFlags.Boss)) score.BossKills++;
+        if (dead.Kind.Has(QuakeMonsterFlags.Boss)) score.BossKills++;
     }
 
     // ----- towers -----

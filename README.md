@@ -8,10 +8,11 @@ This is a **full rewrite in C#**. It runs as an ordinary Vortex Arena mod and ne
 contain or run the original QuakeC program, and it has nothing to do with Vortex Arena's legacy mode, which is for
 joining stock Xonotic servers.
 
-**State of the port.** In place: Quake movement and damage, map entities (doors, buttons, triggers and so on),
-weapons, items, status effects, the player interface and the Game Boy. Monsters, champions, the shop's server side,
-turrets, vehicles and game types are being added separately; their models and sounds are already part of the packs
-below.
+**State of the port.** The unified server mod includes Quake movement and combat, about 270 map triggers,
+145 monsters, 95 weapons including the PICO-8 Game Boy, 44 champions, 44 items and 32 status effects.
+Its 13 gametypes include Tower Defense with 54 turrets, Dodgeball, Horde and Coop with inventory carryover.
+The server also supports Tank, six vehicles and the mission packs. The WebAssembly client provides the HUD,
+shop, radial menus, voting and a PICO-8 emulator.
 
 ## How it is put together
 
@@ -123,7 +124,7 @@ The example explains each setting. The important ones:
 | `sv_mod_packs` | The four Quake packs and the Game Boy pack, separated by `;` |
 | `sv_mod_capabilities "net sound"` | What the client half may use: messages to the server, and sound |
 | `sv_mod_required 0` | `1` disconnects players who do not run the client half |
-| `coop 1`, `deathmatch 0`, `skill 1` | Quake's own rules: cooperative play at normal difficulty |
+| `coop 1`, `deathmatch 0`, `g_quake_skill 1` | Quake's own rules: cooperative play at normal difficulty |
 | `g_quake_physics 1` | Quake movement; `2` is exact but not predicted by the players' games |
 
 Settings that begin with `sv_mod_` are read when a map starts, so change the map after editing them.
@@ -167,7 +168,8 @@ While it is raised:
 | `V` | Change the view: centred, in the corner, or only on the weapon |
 | `Q` | Put the Game Boy away |
 
-In the cartridge menu, up and down choose a cartridge and fire starts it. Saved games last until you leave the server.
+In the cartridge menu, up and down choose a cartridge and fire starts it. Press `F` to toggle a favourite,
+`R` or `Backspace` to go back, and `Enter` or alt-fire to toggle the menu. Saved games last until you leave the server.
 
 **Watching.** When you spectate a player who is using a Game Boy, you see their screen and buttons and hear their
 game. `cmd gameboy_spec_next` moves on to the next player with a Game Boy, `cmd gameboy_spec_free` stops watching, and

@@ -167,7 +167,7 @@ public sealed class QuakePhysicsSystem(QuakeGame game)
             ViewAngles = player.ViewAngles,
             Jump = state.JumpPressed,
             Crouch = player.ButtonCrouch,
-            Attack = player.WeaponState(new WeaponSlot(0)).ButtonAttack,
+            Attack = PlayerKeys.Attack(player),
             Attack2 = player.ButtonAttack2,
             Dt = args.TicRate,
         };

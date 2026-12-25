@@ -33,6 +33,8 @@ internal sealed class GameBoyOverlay(GameBoyHostAdapter host)
                 pad.Player1 = PicoButtons(input);
                 pad.Player2 = PicoButtons2(input);
                 if (input.WasPressed(ModInputButtons.SecondaryFire | ModInputButtons.Menu)) pad.Keys |= GameBoyKeys.Menu;
+                if (_menu && input.WasPressed(ModInputButtons.Favorite)) pad.Keys |= GameBoyKeys.Favorite;
+                if (_menu && input.WasPressed(ModInputButtons.Back)) pad.Keys |= GameBoyKeys.Back;
                 if (input.WasPressed(ModInputButtons.RadialMenu)) pad.Keys |= GameBoyKeys.Lower;
                 if (input.WasPressed(ModInputButtons.ToggleView)) pad.Keys |= GameBoyKeys.View;
                 if (input.WasPressed(ModInputButtons.Pause)) pad.Keys |= GameBoyKeys.Pause;
@@ -114,8 +116,8 @@ internal sealed class GameBoyOverlay(GameBoyHostAdapter host)
 
     private void DrawHint(FrameContext c)
     {
-        string hint = _menu ? "Up/Down: choose  |  Fire/Enter: select  |  Alt-fire: back"
-            : "Move: D-pad  |  Z: O  |  Fire/X: X  |  [ ]: cartridge  |  P: pause  |  B: mute  |  V: view  |  Alt-fire: menu  |  Q: put away";
+        string hint = _menu ? "Up/Down: choose | Fire: select | F: favourite | R/Backspace: back | Enter/Alt-fire: close"
+            : "Move: D-pad  |  Z: O  |  Fire/X: X  |  [ ]: cartridge  |  P: pause  |  B: mute  |  V: view  |  Enter/Alt-fire: menu  |  Q: put away";
         float size = 11f, w = HudDraw.Measure(hint, size), x = (c.Width - w) * 0.5f, y = c.Height - 22f;
         Draw.Rect(x - 10f, y - 4f, w + 20f, size + 9f, Tint.Rgba(0.04f, 0.06f, 0.1f, 0.72f));
         HudDraw.Text(x, y, size, 0xEBF0E0FF, hint);

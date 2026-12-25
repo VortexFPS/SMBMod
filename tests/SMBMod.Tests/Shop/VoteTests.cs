@@ -28,12 +28,12 @@ public sealed class VoteTests
         Assert.Contains("skill 3", window.Prompt.ToString());
         Assert.InRange(window.TimeLeft, 1f, window.Duration);
         Assert.Equal(1, f.Window(0).MyVote);
-        Assert.Equal("1", f.Cvar("skill"));
+        Assert.Equal("1", f.Cvar("g_quake_skill"));
 
         Cast(f, 2, 1);
         f.Map.Run(0.1f);
         Assert.Equal(QuakeVoteResult.Accepted, f.Votes.Last);
-        Assert.Equal("3", f.Cvar("skill"));
+        Assert.Equal("3", f.Cvar("g_quake_skill"));
         Assert.False(f.Window(1).Active);
     }
 

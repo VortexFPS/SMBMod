@@ -246,9 +246,6 @@ public sealed class FullModPackIntegrationTests : IDisposable
     {
         WeakReference context = PlayAMatch(CopyServerMod());
 
-        // The host's list of players with unsent status effects outlives the match, and the mod keeps its own state
-        // per player. The host has this reset for a map change but does not call it itself.
-        StatusEffectsCatalog.ResetNetworkState();
         // Some of the host's static hooks point at the last match until the next one takes them over.
         using var next = new QuakeTestMap();
         next.Join("luigi");
@@ -431,7 +428,7 @@ public sealed class FullModPackIntegrationTests : IDisposable
 
         Assert.Equal("1", cvars.GetString("coop"));
         Assert.Equal("0", cvars.GetString("deathmatch"));
-        Assert.Equal("1", cvars.GetString("skill"));
+        Assert.Equal("1", cvars.GetString("g_quake_skill"));
         foreach (string name in new[] { "g_quake_physics", "g_quake_changelevel", "g_quake_map_commands", "g_quake_mode" })
             Assert.Contains(QuakeCvars.All, cvar => cvar.Name == name);
         Assert.Equal("1", cvars.GetString("g_quake_physics"));

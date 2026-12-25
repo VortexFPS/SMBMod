@@ -10,9 +10,10 @@ set -euo pipefail
 # Usage: [WASI_SDK_PATH=/path/to/wasi-sdk-29.0] ./scripts/build-mod.sh
 # scripts/build-mod.ps1 does the same in PowerShell.
 
+# Set VORTEX_ARENA_ROOT if Vortex Arena is outside ../VortexArena.
 if [[ $# -gt 0 ]]; then
   case "$1" in
-    -h|--help) sed -n '4,12s/^# \{0,1\}//p' "$0"; exit 0 ;;
+    -h|--help) sed -n '4,13s/^# \{0,1\}//p' "$0"; exit 0 ;;
     *) echo "Unknown argument: $1" >&2; exit 1 ;;
   esac
 fi

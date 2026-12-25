@@ -321,6 +321,23 @@ public sealed class PhysicsTests
     // ----- JumpsDoneWell -----
 
     [Fact]
+    public void SwordSwingsFromHeldAttackAfterTheWeaponSlotClears()
+    {
+        var (map, _, state, input) = Start(mode: "jdw");
+        using (map)
+        {
+            state.JumpRun.SwordPower = 1;
+            map.Run(3f * Dt);
+            input.ButtonAttack1 = true;
+            map.Run(3f * Dt);
+            Assert.True(state.JumpRun.SwingEnd > QuakeGame.Now);
+            input.ButtonAttack1 = false;
+            map.Run(3f * Dt);
+            Assert.True(state.JumpRun.AttackReleased);
+        }
+    }
+
+    [Fact]
     public void JumpRunnersReachFullSpeedAtOnceAndJumpTwice()
     {
         var (map, player, state, input) = Start(mode: "jdw");

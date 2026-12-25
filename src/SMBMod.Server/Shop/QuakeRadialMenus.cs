@@ -30,11 +30,7 @@ public sealed class QuakeRadialMenus(IServerModContext context)
     public static IReadOnlyList<QuakeRadialMenu> All { get; } =
     [
         new(Tool, "tool", "Build tool", [("Repair", "gfx/quake/td_repair"), ("Upgrade", "gfx/quake/td_upgrade"), ("Destroy", "gfx/quake/td_destroy")],
-            static p => HoldsBuildTool(p), static p => BuildTool(p), static (p, i) =>
-            {
-                SetBuildTool(p, i);
-                Qc.Sound(p, SoundChannel.WeaponAuto, "td/switch.wav");
-            }),
+            static p => HoldsBuildTool(p), static p => BuildTool(p), static (p, i) => SetBuildTool(p, i)),
         new(Egg, "egg", "Eggs", Entries("egg", "Blue Eggs", "Fire Eggs", "Grenade Eggs", "Ice Eggs", "Clockwork Eggs", "Golden Eggs"),
             static p => Holds(p, QuakeWeaponId.Breegullblaster), static p => p.Smb().EggType, static (p, i) =>
             {

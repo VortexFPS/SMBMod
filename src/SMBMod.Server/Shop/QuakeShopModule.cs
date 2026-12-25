@@ -55,6 +55,7 @@ public sealed class QuakeShopModule(QuakeChampionsModule? champions = null) : IS
     public void OnLoad(SmbQuakeMod mod, IServerModContext context)
     {
         (_mod, _context) = (mod, context);
+        champions ??= mod.Modules.OfType<QuakeChampionsModule>().Single();
         foreach (QuakeCvar cvar in (QuakeCvar[])[CostPowerup, CostChampion, CostUpgrade, CostRevive, AlwaysOpen, Restock])
             context.RegisterCvar(cvar.Name, cvar.Default, cvar.Help);
         foreach (string name in (string[])[KeeperClass, "info_horde_shop"])

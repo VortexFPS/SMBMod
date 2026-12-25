@@ -274,6 +274,12 @@ public partial class SandboxTests(ITestOutputHelper output)
             Assert.True(host.Drew("MUTE"));
             Press(sandbox, host, ModInputButtons.SecondaryFire);
             Assert.True(host.Drew("Up/Down"));
+            Assert.True(host.Drew("F: favourite"));
+            Assert.True(host.Drew("R/Backspace: back"));
+            Press(sandbox, host, ModInputButtons.Back);
+            Assert.False(host.Drew("Up/Down"));
+            Press(sandbox, host, ModInputButtons.Menu);
+            Assert.True(host.Drew("Up/Down"));
             Press(sandbox, host, ModInputButtons.RadialMenu);
             Assert.Equal(0, host.Capture);
             Frames(sandbox, host, 18);

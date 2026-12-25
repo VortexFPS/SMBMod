@@ -60,7 +60,7 @@ set sv_mod_required 0
 // --- Quake rules ----------------------------------------------------------
 set coop 1                                 // cooperative play
 set deathmatch 0                           // 1 = deathmatch; then set coop 0
-set skill 1                                // 0 easy, 1 normal, 2 hard, 3 nightmare
+set g_quake_skill 1                                // 0 easy, 1 normal, 2 hard, 3 nightmare
                                            // (Vortex Arena's bots use this cvar as well)
 set g_quake_physics 1                      // 1 = Quake's settings in the game's movement code
                                            // 2 = exact Quake movement, not predicted by clients

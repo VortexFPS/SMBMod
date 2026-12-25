@@ -3,6 +3,7 @@
 Builds everything a Vortex Arena server needs into dist/. The PowerShell twin of build-mod.sh.
 
 .DESCRIPTION
+Set VORTEX_ARENA_ROOT if Vortex Arena is outside ../VortexArena.
 dist/ then holds:
   SMBMod.Server.dll, SMBMod.Shared.dll   the server mod
   SMBMod.Client.wasm                     the client mod (only when WASI_SDK_PATH is set)

@@ -63,7 +63,7 @@ internal static partial class MonsterRuntime
 
     /// <summary>One of the <c>Gametype*</c> numbers that change how monsters behave; 0 for everything else.</summary>
     internal static float GameType
-        => SmbRules.Horde ? GametypeHorde : Game.Mode == QuakeGameMode.JumpsDoneWell ? GametypeJumpsdonewell : 0f;
+        => SmbRules.TowerDefense ? GametypeTd : SmbRules.Horde ? GametypeHorde : Game.Mode == QuakeGameMode.JumpsDoneWell ? GametypeJumpsdonewell : 0f;
 
     internal static float MonstersTotal { get => Game.MonstersTotal; set => Game.MonstersTotal = (int)value; }
     internal static float MonstersKilled { get => Game.MonstersKilled; set => Game.MonstersKilled = (int)value; }

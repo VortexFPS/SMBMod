@@ -1,3 +1,4 @@
+using PlayerKeys = SMBMod.Server.Core.PlayerKeys;
 using System.Numerics;
 using SMBMod.Server.StatusEffects;
 using SMBMod.Shared.Catalogs;
@@ -200,7 +201,7 @@ public sealed class Cannon : QuakeWeaponBase
             player.Velocity = Vector3.Zero;
             Api.Entities.SetOrigin(player, cannon.Origin + new Vector3(0f, 0f, 8f));
             WeaponContext hand = QuakeWeaponRegistry.Context(player, 0);
-            if (hand.Ready && Qc.Time >= s.Delay && player.WeaponState(new WeaponSlot(0)).ButtonAttack) Launch(cannon, player, hand);
+            if (hand.Ready && Qc.Time >= s.Delay && PlayerKeys.Attack(player)) Launch(cannon, player, hand);
         }
         Qc.ThinkIn(cannon, 0.001f, Aim);
     }

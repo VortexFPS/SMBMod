@@ -69,7 +69,7 @@ public sealed class Horde(SmbQuakeMod mod, WaveSpawner spawner, SharedKeys keys,
         public float NextAt = float.PositiveInfinity;
     }
 
-    private sealed record Fighter(Entity Edict, WaveMonster Kind, bool FromBossSquad);
+    private sealed record Fighter(Entity Edict, QuakeMonsterDef Kind, bool FromBossSquad);
 
     private readonly List<SpawnPoint> _points = [];
     private readonly List<SupplyPoint> _supplies = [];
@@ -85,7 +85,7 @@ public sealed class Horde(SmbQuakeMod mod, WaveSpawner spawner, SharedKeys keys,
 
     private string _target = "horde_event";
     private int _finalBosses = 1, _countdown, _fodder, _elites, _bosses, _expected;
-    private bool _army, _keyAppeared, _hasShop;
+    private bool _army, _keyAppeared;
     private float _nextAt = float.PositiveInfinity, _lostAt = float.PositiveInfinity, _dropChance = PowerupChance;
 
     /// <summary>A <c>horde_manager</c> is on the map.</summary>
@@ -104,7 +104,7 @@ public sealed class Horde(SmbQuakeMod mod, WaveSpawner spawner, SharedKeys keys,
     public IReadOnlyList<HordeSquad> Squads => _squads;
     public IEnumerable<Entity> Monsters => _fighters.Where(static f => WaveSpawner.IsAlive(f.Edict)).Select(static f => f.Edict);
     /// <summary>The living monsters that have to die; the undead never stay down and do not count.</summary>
-    public int MonstersAlive => _fighters.Count(static f => WaveSpawner.IsAlive(f.Edict) && !f.Kind.Has(WaveMonsterFlags.Undead));
+    public int MonstersAlive => _fighters.Count(static f => WaveSpawner.IsAlive(f.Edict) && !f.Kind.Has(QuakeMonsterFlags.Undead));
     public int MonstersKilled { get; private set; }
     public float TimeLeft => float.IsPositiveInfinity(_nextAt) ? 0f : MathF.Max(0f, _nextAt - Qc.Time);
 
@@ -186,12 +186,6 @@ public sealed class Horde(SmbQuakeMod mod, WaveSpawner spawner, SharedKeys keys,
         return true;
     }
 
-    internal bool SpawnShop(MapEntitySpawnContext map)
-    {
-        PlaceShopkeeper(map.Entity ??= Qc.Spawn(map.ClassName, map.Origin));
-        return true;
-    }
-
     internal bool SpawnSquad(MapEntitySpawnContext map, HordeSpawnKind kind)
     {
         string monsters = map.GetString("netname");
@@ -253,28 +247,17 @@ public sealed class Horde(SmbQuakeMod mod, WaveSpawner spawner, SharedKeys keys,
     {
         if (!HasManager) return;
         AddDefaultSquads();
-        if (!_hasShop && _keyPoints.Count > 0)
+        var shop = mod.Modules.OfType<Shop.QuakeShopModule>().Single();
+        if (shop.Keepers.Count == 0 && _keyPoints.Count > 0)
         {
             Vector3 from = _keyPoints[0].Origin + new Vector3(0f, 0f, 16f);
             float angle = Qc.Random() * MathF.Tau;
             Vector3 to = from + new Vector3(MathF.Cos(angle), MathF.Sin(angle), 0f) * 100f;
             TraceResult t = Api.Trace.Trace(from, new Vector3(-16f), new Vector3(16f), to, MoveFilter.NoMonsters, null);
-            Entity shop = Qc.Spawn("info_horde_shop", t.EndPos);
-            shop.Angles = new Vector3(0f, MathF.Round(Qc.Crandom() * 360f), 0f);
-            PlaceShopkeeper(shop);
+            shop.SpawnKeeper(t.EndPos, MathF.Round(Qc.Crandom() * 360f));
         }
         _nextAt = Qc.Time + StartDelay + 1f;
         Report(force: true);
-    }
-
-    private void PlaceShopkeeper(Entity e)
-    {
-        _hasShop = true;
-        e.ClassName = "info_horde_shop";
-        e.Solid = Solid.Not;
-        e.MoveType = MoveType.Toss;
-        Api.Entities.SetModel(e, "progs/gremmy.mdl");
-        Api.Entities.SetSize(e, new Vector3(-16f, -16f, -24f), new Vector3(16f, 16f, 32f));
     }
 
     private void AddDefaultSquads()
@@ -419,7 +402,7 @@ public sealed class Horde(SmbQuakeMod mod, WaveSpawner spawner, SharedKeys keys,
             choices.Add((squad, final && Wave % cycle == 0 ? 1000f : 1f));
         }
         // The source's priority 2 always wins over priority 1.
-        return choices.Count == 0 ? null : Waves.Weighted(choices.Exists(static c => c.Item2 > 1f) ? choices.FindAll(static c => c.Item2 > 1f) : choices);
+        return choices.Count == 0 ? WaveMonsters.ForWave(Wave, Skill, rank) : Waves.Weighted(choices.Exists(static c => c.Item2 > 1f) ? choices.FindAll(static c => c.Item2 > 1f) : choices);
     }
 
     private bool Allowed(HordeSquad squad, HordeSquadFlags rank, int cycle)
@@ -458,16 +441,17 @@ public sealed class Horde(SmbQuakeMod mod, WaveSpawner spawner, SharedKeys keys,
                 mod.World.Warn($"Horde squad \"{squad.Monsters}\" names an unknown monster.");
                 continue;
             }
-            if (kind.Has(WaveMonsterFlags.Decoy)) continue;
+            if (kind.Has(QuakeMonsterFlags.Decoy)) continue;
             for (int n = 0; n < count; n++)
             {
                 Vector3 offset = place < SquadOffsets.Length ? SquadOffsets[place] : Vector3.Zero;
                 place++;
-                if (spawner.Spawn(kind, origin + offset + new Vector3(0f, 0f, 25f), yaw, MonsterGroup) is not { } monster) continue;
+                var players = PlayerRespawn.Living().ToArray();
+                Player? enemy = players.Length == 0 ? null : players[Qc.RandomInt(players.Length)];
+                if (spawner.Spawn(kind, origin + offset + new Vector3(0f, 0f, 25f), yaw, MonsterGroup, enemy: enemy) is not { } monster) continue;
                 if (monster.Health > most) monster.Health = monster.MaxHealth = most;
-                if (PlayerRespawn.Living().ToArray() is { Length: > 0 } players) monster.Enemy = players[Qc.RandomInt(players.Length)];
                 _fighters.Add(new Fighter(monster, kind, boss));
-                if (!kind.Has(WaveMonsterFlags.Undead)) _expected++;
+                if (!kind.Has(QuakeMonsterFlags.Undead)) _expected++;
             }
         }
         mod.World.TeleportFog(origin);
@@ -735,7 +719,7 @@ public sealed class Horde(SmbQuakeMod mod, WaveSpawner spawner, SharedKeys keys,
     private void Report(bool force = false)
     {
         HordeWaveMessage m = broadcast.Message;
-        Fighter? boss = _fighters.Where(static f => (f.FromBossSquad || f.Kind.Has(WaveMonsterFlags.Boss)) && WaveSpawner.IsAlive(f.Edict)).MaxBy(static f => f.Edict.MaxHealth);
+        Fighter? boss = _fighters.Where(static f => (f.FromBossSquad || f.Kind.Has(QuakeMonsterFlags.Boss)) && WaveSpawner.IsAlive(f.Edict)).MaxBy(static f => f.Edict.MaxHealth);
         m.Flags = (Phase is HordePhase.Waiting or HordePhase.Lost ? 0 : WaveFlags.Active) | (boss is not null || IsBossWave ? WaveFlags.Boss : 0)
             | (boss is not null && Freeze.IsFrozen(boss.Edict) ? WaveFlags.BossFrozen : 0);
         m.Phase = Phase switch

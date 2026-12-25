@@ -22,13 +22,13 @@ public enum GameBoyView : byte
 public enum GameBoyKeys
 {
     None = 0,
-    /// <summary>Opens and closes the menu (secondary fire).</summary>
+    /// <summary>Opens and closes the menu (Enter or secondary fire).</summary>
     Menu = 1,
-    /// <summary>PICO-8's pause button (Enter): opens the menu unless the cartridge wants it for itself.</summary>
+    /// <summary>PICO-8's pause button (P): opens the menu unless the cartridge wants it for itself.</summary>
     Pause = 2,
-    /// <summary>Chooses in the menu, beside O and X (fire, Enter).</summary>
+    /// <summary>Chooses in the menu, beside O and X (fire).</summary>
     Confirm = 4,
-    /// <summary>One level up in the menu (Backspace).</summary>
+    /// <summary>One level up in the menu (R or Backspace).</summary>
     Back = 8,
     /// <summary>Marks a cartridge as a favourite.</summary>
     Favorite = 16,
