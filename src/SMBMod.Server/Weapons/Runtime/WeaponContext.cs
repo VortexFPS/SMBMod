@@ -52,6 +52,9 @@ public sealed class WeaponContext(Entity actor, int slot)
     public void Prepare(float attackTime)
     {
         if (Qc.HasPassive(Actor, QuakePassive.Adrenalin)) attackTime *= 0.8f;
+        SmbState s = Actor.Smb();
+        attackTime *= s.AttackInterval;
+        if (s.MeleeInterval != 1f && QuakeWeapons.Get(Weapon).Has(QuakeWeaponFlags.Melee)) attackTime *= s.MeleeInterval;
         if (AttackFinished < Qc.Time - Qc.FrameTime * 1.5f) AttackFinished = Qc.Time;
         AttackFinished += attackTime;
     }

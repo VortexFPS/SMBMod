@@ -128,6 +128,12 @@ public sealed class QuakePlayerState
 
     public float JumpFactor { get; set; } = 1f;
 
+    /// <summary>Seconds between two points of regenerated health; 0 turns regeneration off.</summary>
+    public float RegenInterval { get; set; } = 1f;
+
+    /// <summary>Health rots only above this many times the maximum.</summary>
+    public float RotMax { get; set; } = 1f;
+
     /// <summary>Keys a map defines with its own name (the <c>item_key_custom</c> netname).</summary>
     public ISet<string> CustomKeys => _customKeys;
 

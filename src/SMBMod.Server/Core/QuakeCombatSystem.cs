@@ -326,14 +326,18 @@ public sealed class QuakeCombatSystem(QuakeGame game)
         if (now >= state.NextHealthTick)
         {
             state.NextHealthTick = now + 1f;
+            float regen = state.RegenInterval;
             float maximum = game.Mode == QuakeGameMode.JumpsDoneWell ? state.JumpRun.MaxHealth
                 : player.MaxHealth > 0f ? player.MaxHealth : BaseHealth;
             if (StatusEffects.StatusEffectManager.IsActive(player, Shared.Catalogs.QuakeStatusEffectId.TacoPower)) maximum *= 2;
-            if (player.Health > maximum)
-                player.Health = MathF.Max(maximum, player.Health - 1f);
-            else if (QuakeCvars.Regeneration.Bool && player.Health < maximum && game.Mode != QuakeGameMode.JumpsDoneWell
+            if (player.Health > maximum * state.RotMax)
+                player.Health = MathF.Max(maximum * state.RotMax, player.Health - 1f);
+            else if (QuakeCvars.Regeneration.Bool && regen > 0f && player.Health < maximum && game.Mode != QuakeGameMode.JumpsDoneWell
                 && !state.HasStatus("poisoned", now) && !state.HasStatus("burning", now))
+            {
                 player.Health = MathF.Min(maximum, player.Health + 1f);
+                state.NextHealthTick = now + regen;
+            }
             if (player.Health <= maximum)
                 state.Items &= ~QuakeItems.SuperHealth;
         }

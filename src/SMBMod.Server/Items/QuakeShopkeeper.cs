@@ -17,10 +17,13 @@ public static class QuakeShopkeeper
 
     /// <summary>Row numbers in <c>C2S_ShopPurchase</c>: fixed goods, then weapons and passives by catalog number.</summary>
     private const int IdHeal = 1, IdArmor = 2, IdAmmo = 3, IdWeapon = 100, IdPassive = 300;
+    /// <summary>Numbers from here on are free for <see cref="MoreOffers"/>.</summary>
+    public const int IdMore = 400;
     /// <summary>The window's tabs, as the client numbers them.</summary>
     private const byte TabWeapons = 0, TabAmmo = 1, TabArmor = 2, TabPowerups = 3, TabUpgrades = 4;
 
-    public readonly record struct Offer(int Id, string Name, byte Tab, int Cost, string DisplayName, string Description, string Icon);
+    public readonly record struct Offer(int Id, string Name, byte Tab, int Cost, string DisplayName, string Description, string Icon,
+        bool Owned = false, bool Unavailable = false);
 
     private static readonly List<QuakeWeaponId> s_weapons = [];
 
@@ -37,6 +40,12 @@ public static class QuakeShopkeeper
         if (e is Player p) p.ScoreFrags += amount;
         e.Frags += amount;
     };
+
+    /// <summary>Goods other parts of the mod sell to a player, and how to buy them by name (null: not theirs).</summary>
+    public static Func<Entity, IEnumerable<Offer>>? MoreOffers { get; set; }
+    public static Func<Entity, string, Action<string>, bool?>? BuyMore { get; set; }
+    /// <summary>The shop module keeps the clients' windows up to date.</summary>
+    public static bool SyncedByModule { get; set; }
 
     /// <summary>Closes the shop and empties it.</summary>
     public static void Reset()
@@ -74,7 +83,7 @@ public static class QuakeShopkeeper
     private static bool ForSale(QuakeWeaponDef def) => !def.Has(QuakeWeaponFlags.NoSteal) && !def.Has(QuakeWeaponFlags.Champion);
 
     /// <summary>Everything on the shelves right now.</summary>
-    public static List<Offer> Offers()
+    public static List<Offer> Offers(Entity? player = null)
     {
         List<Offer> offers =
         [
@@ -91,14 +100,15 @@ public static class QuakeShopkeeper
         for (int i = 0; i < passives.Length; i++)
             if ((Passives & passives[i].Id) != 0)
                 offers.Add(new(IdPassive + i, passives[i].Name, TabUpgrades, QuakeShop.CostPassive, passives[i].DisplayName, passives[i].Description, ""));
+        if (player is not null && MoreOffers is { } more) offers.AddRange(more(player));
         return offers;
     }
 
     /// <summary>The <c>C2S_ShopPurchase</c> message.</summary>
     public static bool HandlePurchase(Entity player, int offerId, Action<string> reply)
     {
-        foreach (Offer offer in Offers())
-            if (offer.Id == offerId) return Buy(player, offer.Name, reply);
+        foreach (Offer offer in Offers(player))
+            if (offer.Id == offerId && !offer.Owned) return Buy(player, offer.Name, reply);
         return Refuse(reply, "Invalid item");
     }
 
@@ -136,6 +146,7 @@ public static class QuakeShopkeeper
                 foreach ((QuakeAmmo kind, float amount) in Restock) Qc.GiveAmmo(player, kind, amount);
                 return Sold(player, QuakeShop.CostAmmo, "weapons/lock4.wav", reply, "Ammunition restocked");
         }
+        if (BuyMore?.Invoke(player, name, reply) is { } bought) return bought;
         if (QuakeShop.FindPassive(name) is { } passive) return BuyPassive(player, passive, reply);
 
         if (QuakeWeaponRegistry.Find(name) is not { } weapon || !ForSale(weapon.Def) || !s_weapons.Contains(weapon.Id)) return Refuse(reply, "Invalid weapon");
@@ -148,7 +159,7 @@ public static class QuakeShopkeeper
         return true;
     }
 
-    private static readonly (QuakeAmmo, float)[] Restock =
+    internal static readonly (QuakeAmmo Kind, float Amount)[] Restock =
     [
         (QuakeAmmo.Shells, 30f), (QuakeAmmo.Nails, 60f), (QuakeAmmo.Rockets, 20f), (QuakeAmmo.Cells, 30f),
         (QuakeAmmo.LavaNails, 60f), (QuakeAmmo.MultiRockets, 20f), (QuakeAmmo.Plasma, 40f), (QuakeAmmo.Drills, 20f),
@@ -164,16 +175,16 @@ public static class QuakeShopkeeper
         return Sold(player, QuakeShop.CostPassive, "weapons/pulse/install.wav", reply, "");
     }
 
-    private static bool CanPay(Entity player, int cost, Action<string> reply)
+    internal static bool CanPay(Entity player, int cost, Action<string> reply)
         => Points(player) >= cost || Refuse(reply, "You do not have enough points to buy this item, keep fragging!");
 
-    private static bool Refuse(Action<string> reply, string why)
+    internal static bool Refuse(Action<string> reply, string why)
     {
         reply(why);
         return false;
     }
 
-    private static bool Sold(Entity player, int cost, string sound, Action<string> reply, string message)
+    internal static bool Sold(Entity player, int cost, string sound, Action<string> reply, string message)
     {
         AddPoints(player, -cost);
         Qc.Sound(player, SoundChannel.TriggerAuto, sound);
@@ -183,31 +194,42 @@ public static class QuakeShopkeeper
 
     /// <summary>
     /// The <c>ShopState</c> message for one player: version 1, flags (1 = open the window, 2 = may open it, 4 = has rows),
-    /// score, row count, first row, then the rows and a zero. Little-endian; texts have a 16-bit byte count.
+    /// score, row count, first row, then the rows and a zero. Little-endian; texts have a 16-bit byte count. A long list takes
+    /// more than one message.
     /// </summary>
-    public static byte[] Encode(Entity player, bool show)
+    public static List<byte[]> Encode(Entity player, bool show)
     {
-        List<Offer> offers = Offers();
+        List<Offer> offers = Offers(player);
         Shared.ShopStateMessage shop = new()
         {
-            Open = show && IsOpen, MayOpen = IsOpen, Gold = Points(player), Total = offers.Count,
+            Open = show && IsOpen, MayOpen = IsOpen, Gold = Points(player), Total = Math.Min(offers.Count, Shared.ShopStateMessage.MaxItems),
         };
-        for (int i = 0; i < offers.Count; i++)
+        for (int i = 0; i < shop.Total; i++)
         {
             Offer offer = offers[i];
-            bool owned = offer.Id >= IdPassive ? Qc.HasPassive(player, QuakeShop.Passives[offer.Id - IdPassive].Id)
-                : offer.Id >= IdWeapon && QuakeWeaponRegistry.Has(player, (QuakeWeaponId)(offer.Id - IdWeapon));
+            bool owned = offer.Owned || (offer.Tab, offer.Id) is (TabUpgrades, >= IdPassive and < IdMore) && Qc.HasPassive(player, QuakeShop.Passives[offer.Id - IdPassive].Id)
+                || offer.Tab == TabWeapons && QuakeWeaponRegistry.Has(player, (QuakeWeaponId)(offer.Id - IdWeapon));
             var row = shop.Items[i];
             row.Id = offer.Id;
             row.Category = (Shared.ShopCategory)offer.Tab;
             row.Cost = offer.Cost;
-            row.Flags = (owned ? Shared.ShopItemFlags.Owned : 0) | (IsOpen ? 0 : Shared.ShopItemFlags.Unavailable);
+            row.Flags = (owned ? Shared.ShopItemFlags.Owned : 0) | (IsOpen && !offer.Unavailable ? 0 : Shared.ShopItemFlags.Unavailable);
             row.Name.Set(offer.DisplayName);
             row.Description.Set(offer.Description);
             row.Icon.Set(offer.Icon);
         }
-        Shared.PacketWriter writer = new(stackalloc byte[Shared.SmbPackets.MaxServerPayload]);
-        shop.Write(ref writer);
-        return writer.Written.ToArray();
+        List<byte[]> messages = [];
+        byte[] buffer = new byte[Shared.SmbPackets.MaxServerPayload];
+        int first = 0;
+        do
+        {
+            Shared.PacketWriter writer = new(buffer);
+            int written = shop.Write(ref writer, first);
+            messages.Add(writer.Written.ToArray());
+            if (written == 0) break;
+            first += written;
+        }
+        while (first < shop.Total);
+        return messages;
     }
 }

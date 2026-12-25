@@ -25,7 +25,7 @@ public abstract class MeleeWeapon(QuakeWeaponId id) : QuakeWeaponBase(id)
     protected virtual void Swing(WeaponContext c)
     {
         if (Qc.Parry(c.Actor, null)) return;
-        Strike(c, c.ShotOrigin(c.View), Reach, Damage);
+        Strike(c, c.ShotOrigin(c.View), Reach * c.Actor.Smb().MeleeReach, Damage);
     }
 
     /// <summary>One line of a swing. Returns what it met.</summary>
@@ -142,7 +142,7 @@ public sealed class BerserkerFists : MeleeWeapon
     {
         if (!Qc.IsAlive(c.Actor)) return;
         Vector3 forward = c.View.F;
-        TraceResult t = Qc.Trace(c.Eye, c.Eye + forward * Reach, c.Actor);
+        TraceResult t = Qc.Trace(c.Eye, c.Eye + forward * (Reach * c.Actor.Smb().MeleeReach), c.Actor);
         if (!Qc.Hit(t)) return;
         Vector3 org = t.EndPos - forward * 4f;
         if (t.Ent is not { } hit || !Qc.Damageable(hit))
@@ -227,7 +227,7 @@ public sealed class Chainsaw : MeleeWeapon
     {
         Axes v = c.View;
         Vector3 from = c.ShotOrigin(v) - v.U * 6f;
-        TraceResult t = Qc.Trace(from, from + v.F * Reach, c.Actor);
+        TraceResult t = Qc.Trace(from, from + v.F * (Reach * c.Actor.Smb().MeleeReach), c.Actor);
         if (!Qc.Hit(t)) return;
         if (t.Ent is { } hit && Qc.Damageable(hit))
         {
@@ -435,7 +435,7 @@ public sealed class Katana : MeleeWeapon
         if (c.Count != 0) return;
         if (Qc.Parry(c.Actor, null)) { c.Count = 1; return; }
         Vector3 from = c.ShotOrigin(c.View);
-        TraceResult t = Strike(c, from, Reach, Damage);
+        TraceResult t = Strike(c, from, Reach * c.Actor.Smb().MeleeReach, Damage);
         if (Qc.Hit(t)) c.Count = 1;
         if (t.Ent is { } hit && Qc.Damageable(hit)) Qc.FireSound(c.Actor, "weapons/katana_swing1.wav");
     }
@@ -483,7 +483,7 @@ public sealed class NorthPole : MeleeWeapon
     {
         Axes v = c.View;
         Vector3 org = c.ShotOrigin(v);
-        TraceResult t = Strike(c, org, Reach, Damage);
+        TraceResult t = Strike(c, org, Reach * c.Actor.Smb().MeleeReach, Damage);
         if (!Qc.Hit(t) || Qc.Damageable(t.Ent)) IceSpear(c.Actor, org, v.F);
     }
 

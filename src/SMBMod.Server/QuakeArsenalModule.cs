@@ -159,8 +159,9 @@ public sealed class QuakeArsenalModule
 
     private void SendShop(Player player, bool show)
     {
-        if (!player.IsBot && _context is { } context)
-            context.Channel.SendToClient(context.PeerIdOf(player), SmbNetEvents.ShopState, QuakeShopkeeper.Encode(player, show));
+        if (player.IsBot || QuakeShopkeeper.SyncedByModule || _context is not { } context) return;
+        foreach (byte[] message in QuakeShopkeeper.Encode(player, show))
+            context.Channel.SendToClient(context.PeerIdOf(player), SmbNetEvents.ShopState, message);
     }
 
     private bool OnSpawn(ref GameHooks.PlayerSpawnArgs args)

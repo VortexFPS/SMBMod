@@ -77,6 +77,8 @@ public sealed class SmbState
     /// <summary>The magic bubble around the player, the object the gravity gun holds and the clockwork egg's body double.</summary>
     public Entity? Bubble, Dragging, BodyDouble;
     public int CurrentSpell, StaffType;
+    /// <summary>The spellbook summons goats instead of vorelings.</summary>
+    public bool SpellAlternate;
     public KirbyState Kirby { get; } = new();
     public int HitChain;
     public float HitChainUntil;
@@ -94,6 +96,10 @@ public sealed class SmbState
     public bool Cannonball;
     /// <summary>Multiplies the damage this entity deals.</summary>
     public float DamageMod = 1f;
+
+    /// <summary>What the champion changes about weapons: mana price, time between shots (all weapons, and melee on top),
+    /// melee reach, and the chance that a shot costs no ammo.</summary>
+    public float ManaCost = 1f, AttackInterval = 1f, MeleeInterval = 1f, MeleeReach = 1f, AmmoSaveChance;
     /// <summary>Target, inflictor, attacker: false when this hit does not count at all.</summary>
     public Func<Entity, Entity?, Entity?, bool>? DamageFilter;
 
@@ -119,6 +125,7 @@ public sealed class SmbState
         HasBall = false;
         CatchingUntil = DeflectingUntil = 0f;
         EggType = MagicType = HammerSkin = PistolShots = HitChain = CurrentSpell = StaffType = 0;
+        SpellAlternate = false;
         Kirby.Clear();
         _nextHit = null;
         Bubble = Dragging = BodyDouble = null;

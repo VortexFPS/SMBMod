@@ -162,15 +162,29 @@ public static class QuakeWeaponRegistry
         foreach (QuakeWeaponId id in player.Smb().Owned)
         {
             if (Get(id) is not { } weapon || !weapon.Usable(player)) continue;
-            QuakeWeaponDef def = weapon.Def;
-            int score = def.Has(QuakeWeaponFlags.Melee) ? 0 : def.Impulse * 10;
-            if (def.Has(QuakeWeaponFlags.Mana)) score /= 2;
-            if (id is QuakeWeaponId.Lightning or QuakeWeaponId.PlasmaGun && player.WaterLevel > 1) score = -10;
+            int score = Score(player, weapon);
             if (score < bestScore || score == bestScore && id > best) continue;
             best = id;
             bestScore = score;
         }
         return best;
+    }
+
+    internal static int Score(Entity player, QuakeWeaponBase weapon)
+    {
+        if (weapon.Id is QuakeWeaponId.Lightning or QuakeWeaponId.PlasmaGun && player.WaterLevel > 1) return -10;
+        int score = weapon.Def.Has(QuakeWeaponFlags.Melee) ? 0 : weapon.Def.Impulse * 10;
+        return weapon.Def.Has(QuakeWeaponFlags.Mana) ? score / 2 : score;
+    }
+
+    /// <summary>Steps through the owned weapons from the strongest to the weakest.</summary>
+    public static bool CycleByStrength(Entity player, int step)
+    {
+        QuakeWeaponId[] owned = [.. All.Where(w => Has(player, w.Id) && (w.Usable(player) || w.Id == player.Smb().Selected))
+            .OrderByDescending(w => Score(player, w)).ThenBy(w => w.Id).Select(w => w.Id)];
+        if (owned.Length == 0) return false;
+        int at = Array.IndexOf(owned, player.Smb().Selected);
+        return Select(player, owned[((at < 0 ? 0 : at + step) % owned.Length + owned.Length) % owned.Length]);
     }
 
     public static bool SwitchToBest(Entity player)
