@@ -17,9 +17,9 @@ namespace SMBMod.Tests.Gametypes;
 [Collection("GlobalState")]
 public sealed class TowerDefenseTests
 {
-    private static QuakeTestMap Start(QuakeTurretsModule m, string waves = "1", string monsters = "2 grunt", string delay = "3", float tower = -600f, params (string, string)[] keys)
+    private static QuakeTestMap Start(QuakeTurretsModule m, string waves = "1", string monsters = "2 grunt", string delay = "3", float tower = -600f, string spawnTime = "0.2", params (string, string)[] keys)
         => ModeFixture.Start(m, x => x
-            .Add("td_manager", new Vector3(0f, 0f, 500f), [("delay", delay), ("count", waves), ("spawnflags", "3"), ("cnt", "1"), ("spawntime", "0.2"), .. keys])
+            .Add("td_manager", new Vector3(0f, 0f, 500f), [("delay", delay), ("count", waves), ("spawnflags", "3"), ("cnt", "1"), ("spawntime", spawnTime), .. keys])
             .Add("td_wave", new Vector3(0f, 0f, 500f), ("wave", "1"), ("netname", monsters))
             .Add("td_spawnpoint", new Vector3(900f, 0f, 40f), ("target", "keep"), ("angle", "180"))
             .Add("td_spawnpoint_boss", new Vector3(900f, 600f, 40f))
@@ -91,7 +91,8 @@ public sealed class TowerDefenseTests
     public void Monsters_walk_to_the_tower_and_the_game_is_lost_when_it_falls()
     {
         QuakeTurretsModule m = new();
-        using QuakeTestMap map = Start(m, monsters: "3 grunt", tower: 400f);
+        // A short spawn interval would overlap the grunts and block the entire line.
+        using QuakeTestMap map = Start(m, monsters: "3 grunt", tower: 400f, spawnTime: "0.001");
         var (player, _, _) = map.Join();
         map.Place(player, new Vector3(-3000f, 3000f, 25f));
         TowerDefense td = m.Defense;

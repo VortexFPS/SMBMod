@@ -501,9 +501,18 @@ public sealed class TowerDefense(QuakeTurretSystem turrets, SmbQuakeMod mod, Wav
         foreach (SpawnPoint point in _points)
         {
             if (point.Queue.Count == 0 || Qc.Time < point.NextAt) continue;
-            point.NextAt = Qc.Time + 0.25f + _spawnEvery * Qc.Random();
             int pick = Qc.RandomInt(point.Queue.Count);
             (QuakeMonsterDef kind, int left) = point.Queue[pick];
+            // The host traces against other monsters even when they share a damage group.
+            // Leave the next one queued until its predecessor clears the spawn point.
+            Vector3 at = point.Edict.Origin;
+            if (_attackers.Exists(a => WaveSpawner.IsAlive(a.Edict) &&
+                Waves.Overlaps(at + kind.Mins, at + kind.Maxs, a.Edict.AbsMin, a.Edict.AbsMax)))
+            {
+                point.NextAt = Qc.Time + 0.1f;
+                continue;
+            }
+            point.NextAt = Qc.Time + 0.25f + _spawnEvery * Qc.Random();
             if (left <= 1) point.Queue.RemoveAt(pick);
             else point.Queue[pick] = (kind, left - 1);
             bool boss = kind.Has(QuakeMonsterFlags.Boss);
