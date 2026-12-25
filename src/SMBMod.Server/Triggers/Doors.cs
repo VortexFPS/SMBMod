@@ -49,7 +49,7 @@ public sealed class Door : QuakeTriggerEntity
     private string _moveSound = "";
     private bool _ready;
 
-    public QuakeItems Keys { get; private set; }
+    public QuakeItems Keys { get; internal set; }
 
     public Vector3 ClosedOrigin => _closed;
 
