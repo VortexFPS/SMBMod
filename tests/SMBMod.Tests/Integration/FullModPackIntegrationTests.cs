@@ -103,7 +103,7 @@ public sealed class FullModPackIntegrationTests : IDisposable
 
         // A base game that has two of the packs' files already.
         string game = Path.Combine(_dir, "base");
-        const string model = "progs/v_rock.mdl", cart = "data/p8/goat.p8";
+        const string model = "progs/v_rock.mdl", cart = "data/p8/elephant.p8";
         foreach (string path in new[] { model, cart })
         {
             string full = Path.Combine(game, path);
@@ -138,10 +138,13 @@ public sealed class FullModPackIntegrationTests : IDisposable
         }
 
         string[] carts = [.. scope.ListFiles("data/p8/", ".p8")];
-        Assert.Equal(7, carts.Length);
+        // The five in the repository, and whatever else this computer has in that folder.
+        Assert.Equal(5, TestPaths.BundledCarts.Length);
+        Assert.Equal(Directory.GetFiles(TestPaths.Games, "*.p8", SearchOption.AllDirectories).Length, carts.Length);
+        foreach (string name in TestPaths.BundledCarts)
+            Assert.Contains($"data/p8/{name}.p8", carts);
         foreach (string cart in carts)
             Assert.NotEmpty(P8Cart.Parse(cart, Read(cart)).Code);
-        Assert.Contains(carts, static p => p.EndsWith("/goat.p8", StringComparison.Ordinal));
 
         foreach (string name in new[] { "g_gameboy", "v_gameboy", "p_gameboy_cart" })
         {
@@ -351,7 +354,7 @@ public sealed class FullModPackIntegrationTests : IDisposable
             _output.WriteLine($"offer: {offer.Manifest.TotalBytes} bytes");
         }
 
-        // The build and the downloaded packs stay out of the repository.
+        // The build, the downloaded packs and cartridges without a suitable licence stay out of the repository.
         if (Directory.Exists(Path.Combine(TestPaths.Root, ".git")) || File.Exists(Path.Combine(TestPaths.Root, ".git")))
         {
             foreach (string path in expected.Append("smbmod-manifest.json").Select(static n => "dist/" + n)
@@ -359,6 +362,12 @@ public sealed class FullModPackIntegrationTests : IDisposable
                 Assert.True(Git("check-ignore", "-q", path).ExitCode == 0, $"{path} is not ignored");
             Assert.Equal("", Git("ls-files", "--", "dist", "packs", "*.pk3", "*.wasm").Output);
             Assert.Equal("", Git("status", "--porcelain", "--", "dist").Output);
+
+            const string games = "assets/gameboy/data/p8/";
+            foreach (string name in new[] { "goat.p8", "smb.p8", "mine.p8.png", "local/mine.p8", "carts/mine.p8" })
+                Assert.True(Git("check-ignore", "-q", games + name).ExitCode == 0, $"{games}{name} is not ignored");
+            Assert.Equal(TestPaths.BundledCarts.Select(static n => $"{games}{n}.p8").Prepend(games + "LICENSES.md"),
+                Git("ls-files", "--", games).Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
         }
     }
 

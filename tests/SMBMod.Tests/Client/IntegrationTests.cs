@@ -4,6 +4,7 @@ using SMBMod.Server.Weapons;
 using SMBMod.Shared;
 using SMBMod.Shared.GameBoy;
 using SMBMod.Tests.Core;
+using SMBMod.Tests.Pico8;
 using VortexArena.Modding;
 using Xunit;
 
@@ -13,13 +14,21 @@ public partial class SandboxTests
 {
     [Theory]
     [InlineData("conformance")]
+    [InlineData("elephant")]
+    [InlineData("goat")]
     [InlineData("smb")]
     public void GameBoyRoundTripThroughServerAndWasm(string cart)
     {
+        if (TestPaths.FolderOf(cart, output) is not { } folder) return;
         string pack = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.pk3");
         try
         {
             ZipFile.CreateFromDirectory(Path.Combine(Root(), "assets", "gameboy"), pack);
+            if (folder != TestPaths.Games)
+            {
+                using ZipArchive zip = ZipFile.Open(pack, ZipArchiveMode.Update);
+                zip.CreateEntryFromFile(Path.Combine(folder, cart + ".p8"), $"data/p8/{cart}.p8");
+            }
             using var scope = ModPackScope.Open([pack]);
             using var map = new QuakeTestMap(m => m.Entities[0].Fields["worldtype"] = "2", registerContent: true);
             Assert.Equal(QuakeWorldType.Base, map.Game.WorldType);

@@ -98,6 +98,7 @@ dotnet test tests/SMBMod.Tests/SMBMod.Tests.csproj
 Some tests only check what your computer has:
 
 - Tests of the Quake packs do nothing until you have downloaded the four required packs.
+- Tests of `goat.p8` and `smb.p8` do nothing until you have downloaded those two with `--optional-carts`.
 - `SandboxTests` runs the published `SMBMod.Client.wasm`, so build the client first.
 - `FullModPackIntegrationTests` runs the build script for your system and replaces the files in `dist/`. It includes
   the client when `WASI_SDK_PATH` is set or the SDK is in `~/.local/opt/wasi-sdk-29.0`.
@@ -177,7 +178,22 @@ game. `cmd gameboy_spec_next` moves on to the next player with a Game Boy, `cmd 
 
 **Your own cartridges.** Put `.p8` or `.p8.png` files in `assets/gameboy/data/p8/`, subfolders included, and build
 again. You can also put them in a pack of your own, under `data/p8/`, and add that pack to `sv_mod_packs`.
-Only add cartridges whose licence lets you hand them on: the server sends them to every player.
+Only add cartridges whose licence lets you hand them on: the server sends them to every player. Git ignores
+everything in that folder except the bundled cartridges, so your own stay on your computer.
+
+**The bundled cartridges.** `elephant.p8` (Elephant in the Room, the one a new Game Boy starts with), `frog.p8` (Froggo
+Adventure), `starfall.p8` (Starfall), and two test cartridges, `conformance.p8` and `devkit-input.p8`.
+
+**Two optional cartridges.** The original mod also has `goat.p8` (GOAT) and `smb.p8` (Super Mario Bros. for PICO-8).
+They are not in this repository because their licences do not clearly allow it. To download them for yourself:
+
+```bash
+./scripts/download-packs.sh --optional-carts       # Windows: ./scripts/download-packs.ps1 -OptionalCarts
+cp ~/XonData/mods/smbmod/carts/*.p8 assets/gameboy/data/p8/    # only to build them into your own Game Boy pack
+```
+
+This also downloads the required Quake packs if you do not have them yet. The cartridges go to
+`XonData/mods/smbmod/carts` in your home folder, or to the folder in the environment variable `SMBMOD_CARTS_DIR`.
 
 ## Licence and credits
 
@@ -190,7 +206,7 @@ The code is free software under the **GNU General Public License, version 3** (`
 - **id Software**: Quake
 - **Lexaloffle Games**: PICO-8, and its font and palette (CC0). This project is not affiliated with Lexaloffle.
 
-The bundled cartridges belong to their authors and keep **their own licences**; the GPL does not cover them.
-`assets/gameboy/data/p8/LICENSES.md` has the list. Note that `goat.p8`, by Vicente Romero, is CC BY-NC-SA 4.0, which
-does not allow commercial use, and that no licence is recorded there for `smb.p8`. The Quake packs have terms of
-their own as well.
+The bundled cartridges belong to their authors and keep **their own licences**.
+They are under the GPL, MIT or CC0; `assets/gameboy/data/p8/LICENSES.md` has the list and the licence texts. The two
+optional cartridges are not distributed here: `goat.p8`, by Vicente Romero, is CC BY-NC-SA 4.0, which does not allow
+commercial use, and no licence is recorded for `smb.p8`. The Quake packs have terms of their own as well.

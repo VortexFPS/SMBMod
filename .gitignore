@@ -14,6 +14,16 @@ packs/
 *.bsp
 !assets/gameboy/**
 
+# PICO-8 cartridges: only the five whose licence allows it are committed (see LICENSES.md there). Everything else put
+# in this folder, such as goat.p8, smb.p8, local/ or carts/, stays on this computer.
+/assets/gameboy/data/p8/*
+!/assets/gameboy/data/p8/LICENSES.md
+!/assets/gameboy/data/p8/conformance.p8
+!/assets/gameboy/data/p8/devkit-input.p8
+!/assets/gameboy/data/p8/elephant.p8
+!/assets/gameboy/data/p8/frog.p8
+!/assets/gameboy/data/p8/starfall.p8
+
 # Compiled WASM / packaged mod outputs
 *.wasm
 *.dat

@@ -81,7 +81,7 @@ public interface IGameBoyHost
 public sealed class GameBoyController
 {
     public const int SampleRate = P8Audio.SampleRate;
-    public const string DefaultCart = "goat";
+    public const string DefaultCart = "elephant";
 
     private const float RaiseSpeed = 3.6f, LowerSpeed = 4.2f, CornerSpeed = 4.8f, RecoilSpeed = 3.8f;
     private const float BootSeconds = 1.1f;

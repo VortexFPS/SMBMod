@@ -81,7 +81,7 @@ public class GameBoyControllerTests
         public byte[] State(GameBoyFlags flags, byte slot = 1)
         {
             var payload = new byte[64];
-            int length = GameBoyProtocol.WriteState(payload, slot, new GameBoyStatus(GameBoyMode.Playing, 0, flags, "goat"), default);
+            int length = GameBoyProtocol.WriteState(payload, slot, new GameBoyStatus(GameBoyMode.Playing, 0, flags, "elephant"), default);
             return payload[..length];
         }
     }
@@ -94,7 +94,7 @@ public class GameBoyControllerTests
         rig.Boy.Raise();
         rig.Run(0.5f);
         Assert.Equal([GameBoySound.PowerOn], rig.Host.Sounds);
-        Assert.Equal("goat", rig.Boy.CartName);
+        Assert.Equal("elephant", rig.Boy.CartName);
         Assert.Contains(rig.Boy.Pixels.ToArray(), c => c != 0); // the boot picture
         Assert.Equal(0, rig.Boy.Console.FrameNumber);
         rig.Run(2);
@@ -102,7 +102,7 @@ public class GameBoyControllerTests
         Assert.True(rig.Boy.Console.FrameNumber > 20);
         Assert.True(rig.Boy.Pixels.SequenceEqual(rig.Boy.Console.Pixels));
         Assert.Equal(GameBoyMode.Playing, rig.Host.LastStatus().Mode);
-        Assert.Equal("goat", rig.Host.LastStatus().Cart);
+        Assert.Equal("elephant", rig.Host.LastStatus().Cart);
         rig.Boy.Lower();
         rig.Run(1);
         Assert.Equal(0, rig.Boy.RaiseAmount);
@@ -118,7 +118,7 @@ public class GameBoyControllerTests
     [InlineData(240)]
     public void Games_and_sound_run_at_their_own_speed_whatever_the_frame_rate(int hostRate)
     {
-        var rig = new Rig(new MemoryCarts().Add("goat.p8", "n=0 function _update() n+=1 end")).Play();
+        var rig = new Rig(new MemoryCarts().Add("elephant.p8", "n=0 function _update() n+=1 end")).Play();
         int before = rig.Boy.Console.FrameNumber;
         rig.Samples = 0;
         rig.Run(4, 1f / hostRate);
@@ -129,7 +129,7 @@ public class GameBoyControllerTests
     [Fact]
     public void The_budget_holds_for_an_endless_cartridge_at_any_frame_rate()
     {
-        var rig = new Rig(new MemoryCarts().Add("goat.p8", "function _update60() while true do end end").Add("ok.p8", "function _draw() cls(8) end"));
+        var rig = new Rig(new MemoryCarts().Add("elephant.p8", "function _update60() while true do end end").Add("ok.p8", "function _draw() cls(8) end"));
         rig.Boy.IsEquipped = true;
         rig.Boy.Raise();
         for (int i = 0; i < 200; i++)
@@ -149,7 +149,7 @@ public class GameBoyControllerTests
     [Fact]
     public void Buttons_reach_the_game_only_while_it_is_raised()
     {
-        var rig = new Rig(new MemoryCarts().Add("goat.p8", "function _draw() cls(btn()\\1%16+btn()\\256) end")).Play();
+        var rig = new Rig(new MemoryCarts().Add("elephant.p8", "function _draw() cls(btn()\\1%16+btn()\\256) end")).Play();
         (rig.Input.Player1, rig.Input.Player2) = (P8Input.Right, P8Input.Up);
         rig.Run(0.1f);
         Assert.Equal(2 + 4, rig.Boy.Pixels[0]);
@@ -162,7 +162,7 @@ public class GameBoyControllerTests
     public void The_menu_starts_another_cartridge_without_leaking_the_button()
     {
         const string Counter = "n=0 function _update() if (btnp(4)) n+=1 poke(0x4300,n) end";
-        var rig = new Rig(new MemoryCarts().Add("goat.p8", Counter).Add("zebra.p8", Counter + " z=1")).Play();
+        var rig = new Rig(new MemoryCarts().Add("elephant.p8", Counter).Add("zebra.p8", Counter + " z=1")).Play();
         rig.Tap(GameBoyKeys.Menu);
         Assert.True(rig.Boy.IsMenuOpen);
         int frame = rig.Boy.Console.FrameNumber;
@@ -208,21 +208,21 @@ public class GameBoyControllerTests
     [Fact]
     public void Load_in_a_cartridge_leaves_a_way_back_in_the_menu()
     {
-        var rig = new Rig(new MemoryCarts().Add("goat.p8", "function _update() if (btnp(5)) load(\"b\",\"back to a\") end").Add("b.p8", "function _update() end")).Play();
+        var rig = new Rig(new MemoryCarts().Add("elephant.p8", "function _update() if (btnp(5)) load(\"b\",\"back to a\") end").Add("b.p8", "function _update() end")).Play();
         rig.Tap(player1: P8Input.X).Run(0.5f);
         Assert.Equal("b", rig.Boy.CartName);
         byte session = rig.Host.LastStatus().Session;
         rig.Tap(GameBoyKeys.Menu);
         for (int i = 0; i < 4; i++) rig.Tap(player1: P8Input.Down); // resume, lower, restart, sound, back
         rig.Tap(player1: P8Input.O).Run(0.5f);
-        Assert.Equal("goat", rig.Boy.CartName);
+        Assert.Equal("elephant", rig.Boy.CartName);
         Assert.Equal((byte)(session + 1), rig.Host.LastStatus().Session);
     }
 
     [Fact]
     public void Enter_opens_the_menu_unless_the_cartridge_takes_it()
     {
-        var rig = new Rig(new MemoryCarts().Add("goat.p8", "function _update() poke(0x5f30,1) if (btnp(6)) poke(0x4300,peek(0x4300)+1) end").Add("b.p8", "function _update() end")).Play();
+        var rig = new Rig(new MemoryCarts().Add("elephant.p8", "function _update() poke(0x5f30,1) if (btnp(6)) poke(0x4300,peek(0x4300)+1) end").Add("b.p8", "function _update() end")).Play();
         rig.Tap(GameBoyKeys.Pause);
         Assert.False(rig.Boy.IsMenuOpen);
         Assert.Equal(1, rig.Boy.Console.Memory.Ram[0x4300]);
@@ -252,7 +252,7 @@ public class GameBoyControllerTests
     [Fact]
     public void Devkit_keyboard_and_mouse()
     {
-        var rig = new Rig(new MemoryCarts().Add("goat.p8", """
+        var rig = new Rig(new MemoryCarts().Add("elephant.p8", """
             poke(0x5f2d,1) s=""
             function _draw() while stat(30) do s..=ord(stat(31)).." " end cls(stat(32)\16) if (s=="104 128 13 8 ") cls(15) end
             """)).Play();
@@ -282,7 +282,7 @@ public class GameBoyControllerTests
         Assert.Equal(0, rig.Boy.Recoil);
         Assert.True(rig.Boy.Launch());
         byte[][] shots = [.. rig.Host.Of(SmbNetEvents.C2S_GameBoyLaunchCart)];
-        Assert.Equal([0, 1], shots.Select(m => { Assert.True(GameBoyProtocol.TryReadLaunchCart(m, out byte shot, out string cart)); Assert.Equal("goat", cart); return shot; }));
+        Assert.Equal([0, 1], shots.Select(m => { Assert.True(GameBoyProtocol.TryReadLaunchCart(m, out byte shot, out string cart)); Assert.Equal("elephant", cart); return shot; }));
         rig.Boy.Raise();
         rig.Run(1);
         Assert.False(rig.Boy.Launch());
@@ -380,7 +380,7 @@ public class GameBoyControllerTests
     [Fact]
     public void Indexed_pictures_for_hosts_with_16_colours()
     {
-        var rig = new Rig(new MemoryCarts().Add("goat.p8", "pal({[0]=0,129,2,3,4,5,6,7,8,137,10,11,12,13,14,15},1) function _draw() for i=0,15 do rectfill(i*8,0,i*8+7,127,i) end end")).Play();
+        var rig = new Rig(new MemoryCarts().Add("elephant.p8", "pal({[0]=0,129,2,3,4,5,6,7,8,137,10,11,12,13,14,15},1) function _draw() for i=0,15 do rectfill(i*8,0,i*8+7,127,i) end end")).Play();
         byte[] pixels = new byte[GameBoyScreen.Pixels], palette = new byte[16];
         rig.Boy.CopyIndexed(pixels, palette);
         Assert.Contains((byte)129, palette);
@@ -412,7 +412,7 @@ public class GameBoyControllerTests
         var rig = new Rig(new MemoryCarts()).Play();
         Assert.Contains(rig.Boy.Pixels.ToArray(), c => c != 0);
         rig.Tap(GameBoyKeys.Menu).Tap(player1: P8Input.Up).Tap(GameBoyKeys.Confirm).Tap(GameBoyKeys.NextCart);
-        Assert.False(rig.Boy.LoadCart("goat"));
+        Assert.False(rig.Boy.LoadCart("elephant"));
     }
 
     [Fact]

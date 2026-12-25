@@ -115,7 +115,7 @@ public static class SampleMessages
     public static byte[] Particle(ParticleKind kind, float x, float y, float z) =>
         Encode((ref PacketWriter w) => new ParticleMessage { Kind = kind, X = x, Y = y, Z = z, EndX = x, EndY = y + 100, EndZ = z, Lifetime = 1f, Size = 64f }.Write(ref w));
 
-    public static byte[] GameBoy(bool equipped = true, bool active = true, bool watching = false, bool broadcast = false, string cart = "smb")
+    public static byte[] GameBoy(bool equipped = true, bool active = true, bool watching = false, bool broadcast = false, string cart = "elephant")
     {
         byte[] buffer = new byte[128];
         var flags = (equipped ? GameBoyFlags.Equipped : 0) | (broadcast ? GameBoyFlags.Watched : 0)

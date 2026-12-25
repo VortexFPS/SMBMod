@@ -232,14 +232,15 @@ public class GameBoyProtocolTests(ITestOutputHelper output)
 
     /// <summary>The stream has 6 KiB a second. Real games must look right with that.</summary>
     [Theory]
-    [InlineData("smb")]
     [InlineData("starfall")]
     [InlineData("frog")]
-    [InlineData("goat")]
     [InlineData("elephant")]
+    [InlineData("goat")]
+    [InlineData("smb")]
     public void Real_games_stream_within_the_limits(string cart)
     {
-        var bench = new Bench(new FolderCarts(TestPaths.Games), cart + ".p8").Frames(5);
+        if (TestPaths.FolderOf(cart, output) is not { } folder) return;
+        var bench = new Bench(new FolderCarts(folder), cart + ".p8").Frames(5);
         var encoder = new GameBoyScreenEncoder();
         var decoder = new GameBoyScreenDecoder();
         encoder.Restart(1);

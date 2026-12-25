@@ -3,6 +3,7 @@ using System.IO.Compression;
 using System.Text;
 using SMBMod.Pico8;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace SMBMod.Tests.Pico8;
 
@@ -11,6 +12,27 @@ internal static class TestPaths
     public static readonly string Root = FindRoot();
     public static readonly string Games = Path.Combine(Root, "assets", "gameboy", "data", "p8");
     public static readonly string References = Path.Combine(Root, "tests", "SMBMod.Tests", "Pico8", "carts");
+
+    /// <summary>The cartridges in the repository, by name.</summary>
+    public static readonly string[] BundledCarts = ["conformance", "devkit-input", "elephant", "frog", "starfall"];
+
+    /// <summary>Where scripts/download-packs puts the cartridges that the repository may not hold.</summary>
+    public static readonly string OptionalCarts = Environment.GetEnvironmentVariable("SMBMOD_CARTS_DIR") is { Length: > 0 } set
+        ? set
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "XonData", "mods", "smbmod", "carts");
+
+    /// <summary>
+    /// The folder with a cartridge. Null when it is an optional one that this computer does not have, and the test has
+    /// nothing to do; a bundled one must be there.
+    /// </summary>
+    public static string? FolderOf(string cart, ITestOutputHelper output)
+    {
+        string file = cart + ".p8";
+        if (BundledCarts.Contains(cart) || File.Exists(Path.Combine(Games, file))) return Games;
+        if (File.Exists(Path.Combine(OptionalCarts, file))) return OptionalCarts;
+        output.WriteLine($"NOT RUN: no {file} in {OptionalCarts}; scripts/download-packs --optional-carts gets it");
+        return null;
+    }
 
     private static string FindRoot()
     {

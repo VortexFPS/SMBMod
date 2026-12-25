@@ -296,7 +296,7 @@ public partial class SandboxTests(ITestOutputHelper output)
         {
             Send(sandbox, SmbNetEvents.GameBoyState, SampleMessages.GameBoy(cart: "../../../etc/passwd"));
             Frames(sandbox, host, 120);
-            Assert.Contains("PICO-8 running goat", host.Logs);
+            Assert.Contains("PICO-8 running elephant", host.Logs);
             Stop(sandbox, host);
         }
     }

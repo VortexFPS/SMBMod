@@ -5,20 +5,21 @@ using Xunit.Abstractions;
 
 namespace SMBMod.Tests.Pico8;
 
-/// <summary>The cartridges the mod ships, played with changing buttons.</summary>
+/// <summary>The cartridges the mod ships, and the optional ones where they are downloaded, played with changing buttons.</summary>
 public class P8GameTests(ITestOutputHelper output)
 {
     [Theory]
     [InlineData("conformance")]
     [InlineData("devkit-input")]
-    [InlineData("smb")]
     [InlineData("starfall")]
     [InlineData("frog")]
-    [InlineData("goat")]
     [InlineData("elephant")]
+    [InlineData("goat")]
+    [InlineData("smb")]
     public void Game_runs(string cart)
     {
-        var bench = new Bench(new FolderCarts(TestPaths.Games), cart + ".p8");
+        if (TestPaths.FolderOf(cart, output) is not { } folder) return;
+        var bench = new Bench(new FolderCarts(folder), cart + ".p8");
         P8Console console = bench.Console;
         var random = new Random(7);
         var pictures = new HashSet<int>();
