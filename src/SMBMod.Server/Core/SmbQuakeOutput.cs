@@ -120,14 +120,14 @@ internal sealed class SmbQuakeOutput(IServerModContext context, QuakeGame game)
         var message = new SmbScreenChange(change.Color.X, change.Color.Y, change.Color.Z, change.Alpha, change.Seconds,
             change.FogDensity, change.Shake);
         Span<byte> buffer = stackalloc byte[SmbScreenChange.Size];
-        SendOrBroadcast(target, SmbCoreNetEvents.ScreenChange, buffer, message.Write(buffer));
+        SendOrBroadcast(target, SmbNetEvents.ScreenChange, buffer, message.Write(buffer));
     }
 
     private void SendMusic(Entity? target, MusicChange change)
     {
         var message = new SmbMusicChange(change.Track, change.Volume, change.FadeIn, change.FadeOut);
         Span<byte> buffer = stackalloc byte[SmbMusicChange.MaxSize];
-        SendOrBroadcast(target, SmbCoreNetEvents.MusicChange, buffer, message.Write(buffer));
+        SendOrBroadcast(target, SmbNetEvents.MusicChange, buffer, message.Write(buffer));
     }
 
     private void SendOrBroadcast(Entity? target, int eventId, ReadOnlySpan<byte> buffer, int length)

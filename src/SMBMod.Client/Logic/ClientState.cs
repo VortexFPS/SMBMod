@@ -16,7 +16,9 @@ public sealed class ClientState
     private StatusEffectsMessage _effectsSpare = new();
     private NameplatesMessage _platesSpare = new();
     private ScoreboardMessage _scoresSpare = new();
-    private GameBoyStateMessage _gameBoySpare = new();
+    public SmbScreenChange Screen { get; private set; }
+    public float ScreenAge { get; private set; }
+    public SmbMusicChange Music { get; private set; }
     private readonly CenterPrintMessage _centerPrint = new();
 
     public HudSnapshotMessage Hud { get; private set; } = new();
@@ -29,7 +31,6 @@ public sealed class ClientState
     public StatusEffectsMessage Effects { get; private set; } = new();
     public NameplatesMessage Nameplates { get; private set; } = new();
     public ScoreboardMessage Scoreboard { get; private set; } = new();
-    public GameBoyStateMessage GameBoy { get; private set; } = new();
     public CenterPrintQueue CenterPrints { get; } = new();
     public ParticlePool Particles { get; } = new();
     /// <summary>Messages that did not decode, for the log.</summary>
@@ -78,17 +79,21 @@ public sealed class ClientState
                 ok = particle.TryRead(payload);
                 if (ok) Particles.Add(particle);
                 break;
-            case SmbNetEventsEx.Nameplates:
+            case SmbNetEvents.Nameplates:
                 ok = _platesSpare.TryRead(payload);
                 if (ok) (Nameplates, _platesSpare) = (_platesSpare, Nameplates);
                 break;
-            case SmbNetEventsEx.Scoreboard:
+            case SmbNetEvents.Scoreboard:
                 ok = _scoresSpare.TryRead(payload);
                 if (ok) (Scoreboard, _scoresSpare) = (_scoresSpare, Scoreboard);
                 break;
-            case SmbNetEvents.GameBoyState:
-                ok = _gameBoySpare.TryRead(payload);
-                if (ok) (GameBoy, _gameBoySpare) = (_gameBoySpare, GameBoy);
+            case SmbNetEvents.ScreenChange:
+                ok = SmbScreenChange.TryRead(payload, out var screen);
+                if (ok) { Screen = screen; ScreenAge = 0; }
+                break;
+            case SmbNetEvents.MusicChange:
+                ok = SmbMusicChange.TryRead(payload, out var music);
+                if (ok) Music = music;
                 break;
             default:
                 return false;
@@ -109,6 +114,7 @@ public sealed class ClientState
         Wave.PhaseTimeLeft = Math.Max(0f, Wave.PhaseTimeLeft - dt);
         CenterPrints.Advance(dt);
         Particles.Advance(dt);
+        ScreenAge += dt;
     }
 
     public bool HasEffect(StatusEffect effect) => Effects.TimeLeft[(int)effect] != 0f;

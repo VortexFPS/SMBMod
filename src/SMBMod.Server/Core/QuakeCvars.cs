@@ -82,7 +82,7 @@ public static class QuakeCvars
     // ----- combat -----
     public static readonly QuakeCvar Combat = Add("g_quake_combat", "1", "Quake armor, powerup and hazard rules");
     public static readonly QuakeCvar ArmorGreen = Add("g_quake_armor_green", "0.3", "Share of the damage that green armor takes");
-    public static readonly QuakeCvar ArmorYellow = Add("g_quake_armor_yellow", "0.6", "Share of the damage that yellow armor takes (the QuakeC mod used 0.5)");
+    public static readonly QuakeCvar ArmorYellow = Add("g_quake_armor_yellow", "0.5", "Share of the damage that yellow armor takes (the QuakeC mod used 0.5)");
     public static readonly QuakeCvar ArmorRed = Add("g_quake_armor_red", "0.8", "Share of the damage that red armor takes");
     public static readonly QuakeCvar ArmorMage = Add("g_quake_armor_mage", "0.6", "Share of the damage that mage armor takes, half as much again from magic");
     public static readonly QuakeCvar ArmorTech = Add("g_quake_armor_tech", "0.7", "Share of the damage that tech armor takes; tech armor recharges");

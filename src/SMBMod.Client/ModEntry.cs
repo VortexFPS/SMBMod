@@ -105,8 +105,7 @@ internal sealed class SmbClient
 
     public SmbClient()
     {
-        // The PICO-8 interpreter goes here: an IGameBoyClientBridge over SMBMod.Pico8.GameBoyController.
-        _gameBoyHost = new GameBoyHostAdapter(new CartPreviewConsole());
+        _gameBoyHost = new GameBoyHostAdapter();
         _gameBoy = new GameBoyOverlay(_gameBoyHost);
     }
 
@@ -119,18 +118,24 @@ internal sealed class SmbClient
 
     public void Event(int id, ReadOnlySpan<byte> payload)
     {
-        switch (id)
+        if (id is SmbNetEvents.GameBoyState or SmbNetEvents.GameBoyScreenDelta or SmbNetEvents.GameBoyAudioHint)
         {
-            case SmbNetEvents.GameBoyScreenDelta:
-                _gameBoyHost.ReceiveScreen(payload);
-                return;
-            case SmbNetEvents.GameBoyAudioHint:
-                GameBoyAudioHintMessage cue = default;
-                if (cue.TryRead(payload)) _gameBoyHost.ReceiveCue(cue);
-                return;
+            _gameBoyHost.Receive(id, payload);
+            return;
         }
         ClientState state = _context.State;
-        state.Receive(id, payload);
+        if (state.Receive(id, payload) && id == SmbNetEvents.MusicChange)
+        {
+            // Only play files supplied in this mod pack. The SDK offers one-shot voices, not a music mixer.
+            var music = state.Music;
+            if (music.Volume > 0 && music.Track.StartsWith("music/", StringComparison.Ordinal)
+                && SMBMod.Pico8.P8CartParser.IsSafeRelativePath(music.Track)
+                && Array.IndexOf(Mod.ListData("music/"), music.Track) >= 0)
+            {
+                int asset = Mod.Asset(AssetKind.Sound, music.Track);
+                if (asset != 0) Draw.Sound(asset, 7, Math.Clamp(music.Volume, 0, 1));
+            }
+        }
         if (state.Rejected == _rejectedLogged || _rejectedLogged >= 5) return;
         _rejectedLogged = state.Rejected;
         Mod.Log("SMBMod: a server message did not decode (is the server's version of the mod different?)", 1);
@@ -151,6 +156,7 @@ internal sealed class SmbClient
         _vote.Update(c);
         c.MenuOpen = _shop.IsOpen || _radial.IsOpen;
         SetCapture(_gameBoy.IsRaised ? ModInputCapture.GameplayKeys
+                | (_gameBoyHost.Controller.WantsMouse && !_gameBoyHost.Controller.WantsPointerLock ? ModInputCapture.MouseCursor : 0)
             : c.MenuOpen ? ModInputCapture.GameplayKeys | ModInputCapture.MouseCursor : ModInputCapture.None);
 
         if (!_gameBoy.IsRaised && !c.MenuOpen)
@@ -180,6 +186,13 @@ internal sealed class SmbClient
             _powerups.Render(c);
             _horde.Render(c);
             _bar.Render(c);
+        }
+        var fade = c.State.Screen;
+        if (fade.Alpha > 0)
+        {
+            float progress = fade.Seconds > 0 ? Math.Min(1, c.State.ScreenAge / fade.Seconds) : 1;
+            float alpha = fade.FogDensity > 0 ? Math.Min(0.6f, fade.FogDensity * 100) : fade.Alpha;
+            Draw.Rect(0, 0, c.Width, c.Height, Tint.Rgba(fade.Red, fade.Green, fade.Blue, alpha * progress));
         }
         QuakeCenterPrint.Render(c);
         _gameBoy.Render(c);

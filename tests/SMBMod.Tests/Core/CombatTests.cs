@@ -31,7 +31,7 @@ public sealed class CombatTests
     [Theory]
     [InlineData(QuakeArmorType.None, 100f, 0f)]
     [InlineData(QuakeArmorType.Green, 70f, 30f)]
-    [InlineData(QuakeArmorType.Yellow, 40f, 60f)]
+    [InlineData(QuakeArmorType.Yellow, 50f, 50f)]
     [InlineData(QuakeArmorType.Red, 20f, 80f)]
     [InlineData(QuakeArmorType.Heavy, 0f, 100f)]
     public void EachArmorTakesItsShare(QuakeArmorType type, float take, float save)
@@ -53,7 +53,7 @@ public sealed class CombatTests
 
     [Theory]
     [InlineData(QuakeArmorType.Green, 86f, 94f)]
-    [InlineData(QuakeArmorType.Yellow, 92f, 88f)]
+    [InlineData(QuakeArmorType.Yellow, 90f, 90f)]
     [InlineData(QuakeArmorType.Red, 96f, 84f)]
     public void TheHostUsesTheModsArmor(QuakeArmorType type, float health, float armor)
     {

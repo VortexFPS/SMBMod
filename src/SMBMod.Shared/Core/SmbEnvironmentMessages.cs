@@ -1,15 +1,5 @@
 namespace SMBMod.Shared;
 
-/// <summary>Messages from server to client that the core adds to those of <see cref="SmbNetEvents"/>.</summary>
-public static class SmbCoreNetEvents
-{
-    /// <summary>A <see cref="SmbScreenChange"/>: fades, fog and shaking ground.</summary>
-    public const int ScreenChange = 10;
-
-    /// <summary>A <see cref="SmbMusicChange"/>.</summary>
-    public const int MusicChange = 11;
-}
-
 /// <summary>A colour over the screen, fog around the player, or a shaking view.</summary>
 /// <param name="Red">Red from 0 to 1, like the other two.</param>
 /// <param name="Alpha">How much the colour covers in the end.</param>
@@ -23,22 +13,22 @@ public readonly record struct SmbScreenChange(
 
     public int Write(Span<byte> destination)
     {
-        var w = new SmbWireWriter(destination);
-        w.Single(Red);
-        w.Single(Green);
-        w.Single(Blue);
-        w.Single(Alpha);
-        w.Single(Seconds);
-        w.Single(FogDensity);
-        w.Single(Shake);
+        var w = new PacketWriter(destination);
+        w.F32(Red);
+        w.F32(Green);
+        w.F32(Blue);
+        w.F32(Alpha);
+        w.F32(Seconds);
+        w.F32(FogDensity);
+        w.F32(Shake);
         return w.Failed ? -1 : w.Length;
     }
 
     public static bool TryRead(ReadOnlySpan<byte> source, out SmbScreenChange change)
     {
-        var r = new SmbWireReader(source);
-        change = new SmbScreenChange(r.Single(), r.Single(), r.Single(), r.Single(), r.Single(), r.Single(), r.Single());
-        if (!r.Failed) return true;
+        var r = new PacketReader(source);
+        change = new SmbScreenChange(r.F32(), r.F32(), r.F32(), r.F32(), r.F32(), r.F32(), r.F32());
+        if (!r.Failed && r.Remaining == 0) return true;
         change = default;
         return false;
     }
@@ -52,21 +42,26 @@ public readonly record struct SmbMusicChange(string Track, float Volume, float F
 
     public int Write(Span<byte> destination)
     {
-        var w = new SmbWireWriter(destination);
-        w.Single(Volume);
-        w.Single(FadeIn);
-        w.Single(FadeOut);
-        w.String(Track, MaxTrackBytes);
+        var w = new PacketWriter(destination);
+        w.F32(Volume);
+        w.F32(FadeIn);
+        w.F32(FadeOut);
+        Span<byte> bytes = stackalloc byte[MaxTrackBytes];
+        System.Text.Unicode.Utf8.FromUtf16(Track, bytes, out _, out int length);
+        w.U16(length);
+        w.Bytes(bytes[..length]);
         return w.Failed ? -1 : w.Length;
     }
 
     public static bool TryRead(ReadOnlySpan<byte> source, out SmbMusicChange change)
     {
-        var r = new SmbWireReader(source);
-        float volume = r.Single();
-        float fadeIn = r.Single();
-        float fadeOut = r.Single();
-        string track = r.String();
+        var r = new PacketReader(source);
+        float volume = r.F32();
+        float fadeIn = r.F32();
+        float fadeOut = r.F32();
+        int length = r.U16();
+        if (r.Failed || length > MaxTrackBytes || r.Remaining != length) { change = default; return false; }
+        string track = System.Text.Encoding.UTF8.GetString(r.Bytes(length));
         change = r.Failed ? default : new SmbMusicChange(track, volume, fadeIn, fadeOut);
         return !r.Failed;
     }

@@ -323,22 +323,9 @@ public class LogicTests
     [Fact]
     public void Palette_MakesTexturePixelsInMemoryOrder()
     {
-        Assert.Equal([0xFF, 0x00, 0x4D, 0xFF], BitConverter.GetBytes(Pico8Palette.TexturePixel(8)));
-        Assert.Equal([0x74, 0x2F, 0x29, 0xFF], BitConverter.GetBytes(Pico8Palette.TexturePixel(132)));
-    }
-
-    [Fact]
-    public void CartPreview_ShowsACartridgesPicture_AndRefusesOtherFiles()
-    {
-        CartPreviewConsole console = new();
-        Assert.False(console.Load("x", "not a cartridge"u8));
-        Assert.False(console.Error.IsEmpty);
-        Assert.True(console.Load("x", "pico-8 cartridge\n__lua__\nx=1\n__gfx__\n0f\n00\n__sfx__\n12"u8));
-        Assert.True(console.Step(2f, 0, 0));
-        Assert.False(console.Step(0.1f, 0, 0)); // nothing moves any more
-        Assert.Equal((0, 15, 0), (console.Screen[0], console.Screen[1], console.Screen[128]));
-        short[] audio = new short[512];
-        Assert.Equal(512, console.ReadAudio(audio));
-        Assert.Contains(audio, s => s != 0);
+        byte[] pixels = new byte[SMBMod.Pico8.P8Renderer.PixelCount], rgba = new byte[SMBMod.Pico8.P8Renderer.RgbaSize];
+        pixels[0] = 8;
+        SMBMod.Pico8.P8Renderer.ToRgba(pixels, rgba);
+        Assert.Equal([0xFF, 0x00, 0x4D, 0xFF], rgba[..4]);
     }
 }

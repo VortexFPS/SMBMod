@@ -1,20 +1,11 @@
 namespace SMBMod.Shared;
 
 // The payload layouts of the SmbNetEvents messages, used by BOTH ends: the server fills a message object and
-// calls Write, the client calls TryRead on the same type. Every server message starts with a version byte;
+// calls Write, the client calls TryRead on the same type. The packets in this file start with a version byte;
 // a client that does not know the version ignores the message.
 //
 // Reading into an existing object replaces all of it. A TryRead that returns false may have changed part of
 // the object, so callers read into a spare and swap (see SMBMod.Client.ClientState).
-
-/// <summary>Server-to-client messages beyond the ones <see cref="SmbNetEvents"/> lists.</summary>
-public static class SmbNetEventsEx
-{
-    /// <summary>Names and health for entities; the client interface gives only positions.</summary>
-    public const int Nameplates = 10;
-    /// <summary>The rows of the frag table; the client interface gives no names or scores of other players.</summary>
-    public const int Scoreboard = 11;
-}
 
 public static class SmbPackets
 {
@@ -50,6 +41,7 @@ public sealed class HudSnapshotMessage
 {
     public const int WeaponSlots = 10, AmmoKinds = 7;
 
+    public SmbHudSnapshot Core;
     public HudFlags Flags;
     public int Health, ArmorValue;
     public ArmorKind Armor;
@@ -80,16 +72,52 @@ public sealed class HudSnapshotMessage
 
     public void Write(ref PacketWriter w)
     {
+        var hud = Core;
+        hud.Health = Health;
+        hud.Armor = ArmorValue;
+        hud.ArmorType = (QuakeArmorType)Armor;
+        hud.Runes = (QuakeRunes)Runes;
+        hud.Skill = (QuakeSkill)Skill;
+        hud.Mana = (byte)Mana;
+        hud.Gold = Gold;
+        hud.Flags = Flags;
+        hud.Frags = Frags;
+        hud.ActiveAmmo = ActiveAmmo;
+        hud.ActiveAmmoCount = ActiveAmmoCount;
+        hud.MonstersKilled = MonstersKilled;
+        hud.MonstersTotal = MonstersTotal;
+        hud.SecretsFound = SecretsFound;
+        hud.SecretsTotal = SecretsTotal;
+        Write(ref w, hud, this);
+    }
+
+    internal static void Write(ref PacketWriter w, in SmbHudSnapshot h, HudSnapshotMessage? ui)
+    {
         w.U8(SmbPackets.Version);
-        w.I32((int)Flags); w.I16(Health); w.I16(ArmorValue); w.U8((int)Armor);
-        w.U16(WeaponsOwned); w.U8(ActiveSlot); w.U8((int)ActiveAmmo); w.I16(ActiveAmmoCount);
-        foreach (short count in Ammo) w.I16(count);
-        w.U8(Keys); w.U8(Runes); w.I16(Mana); w.I32(Gold);
-        w.I16(Frags); w.U8(Place); w.I16(LeadDifference);
-        w.U16(MonstersKilled); w.U16(MonstersTotal); w.U16(SecretsFound); w.U16(SecretsTotal); w.U8(Skill);
-        w.U16(Fuel); w.U16(FuelMax); w.U16(DefenceUnits); w.U16(DefenceUnitsMax);
-        w.U8(HitCounter); w.U8(KillCounter); w.U8(PickupCounter);
-        w.Text(WeaponName); w.Text(PickupName); w.Text(MapTitle);
+        w.I32((int)h.Flags); w.I16(h.Health); w.I16(h.Armor); w.U8((int)h.ArmorType);
+        w.U16(ui?.WeaponsOwned ?? (int)(h.Weapons & 1023));
+        w.U8(ui?.ActiveSlot ?? (h.ActiveWeapon < WeaponSlots ? h.ActiveWeapon : 255));
+        w.U8((int)h.ActiveAmmo); w.I16(h.ActiveAmmoCount);
+        if (ui != null) foreach (short count in ui.Ammo) w.I16(count);
+        else
+        {
+            w.I16(h.Shells); w.I16(h.Nails); w.I16(h.Rockets); w.I16(h.Cells);
+            w.I16(h.LavaNails); w.I16(h.MultiRockets); w.I16(h.Plasma);
+        }
+        w.U8(ui?.Keys ?? (((int)h.Items >> 8) & 3)); w.U8((int)h.Runes); w.I16(h.Mana); w.I32(h.Gold);
+        w.I16(h.Frags); w.U8(ui?.Place ?? 0); w.I16(ui?.LeadDifference ?? 0);
+        w.U16(h.MonstersKilled); w.U16(h.MonstersTotal); w.U16(h.SecretsFound); w.U16(h.SecretsTotal); w.U8((int)h.Skill);
+        w.U16(ui?.Fuel ?? 0); w.U16(ui?.FuelMax ?? 0); w.U16(ui?.DefenceUnits ?? 0); w.U16(ui?.DefenceUnitsMax ?? 0);
+        w.U8(ui?.HitCounter ?? 0); w.U8(ui?.KillCounter ?? 0); w.U8(ui?.PickupCounter ?? 0);
+        if (ui != null) { w.Text(ui.WeaponName); w.Text(ui.PickupName); w.Text(ui.MapTitle); }
+        else { w.Text(h.WeaponName.AsSpan()); w.Text(ReadOnlySpan<char>.Empty); w.Text(h.MapTitle.AsSpan()); }
+        w.I16(h.MaxHealth); w.I32((int)h.Items); w.I32((int)h.Powerups); w.I32((int)h.Passives);
+        w.I32((int)h.Weapons); w.I32((int)(h.Weapons >> 32)); w.U8(h.ActiveWeapon);
+        w.U8(h.Champion); w.U8((int)h.WorldType); w.F32(h.Air); w.U8((int)h.MoveState);
+        w.I32(h.TrickScore); w.F32(h.RunTime); w.U8(h.Checkpoint);
+        var timers = h;
+        for (int i = 0; i < SmbHudSnapshot.PowerupCount; i++)
+            if (((int)h.Powerups & (1 << i)) != 0) w.F32(timers.PowerupTimers[i]);
     }
 
     public bool TryRead(ReadOnlySpan<byte> payload)
@@ -105,6 +133,21 @@ public sealed class HudSnapshotMessage
         Fuel = r.U16(); FuelMax = r.U16(); DefenceUnits = r.U16(); DefenceUnitsMax = r.U16();
         HitCounter = r.U8(); KillCounter = r.U8(); PickupCounter = r.U8();
         r.Text(WeaponName); r.Text(PickupName); r.Text(MapTitle);
+        Core = new()
+        {
+            Flags = Flags, Health = Health, Armor = ArmorValue, ArmorType = (QuakeArmorType)Armor,
+            ActiveAmmo = ActiveAmmo, ActiveAmmoCount = ActiveAmmoCount, Frags = Frags,
+            Shells = Ammo[0], Nails = Ammo[1], Rockets = Ammo[2], Cells = Ammo[3],
+            LavaNails = Ammo[4], MultiRockets = Ammo[5], Plasma = Ammo[6],
+            Runes = (QuakeRunes)Runes, Mana = (byte)Mana, Gold = Gold, Skill = (QuakeSkill)Skill,
+            MonstersKilled = MonstersKilled, MonstersTotal = MonstersTotal, SecretsFound = SecretsFound, SecretsTotal = SecretsTotal,
+            MaxHealth = r.I16(), Items = (QuakeItems)r.I32(), Powerups = (QuakePowerups)r.I32(), Passives = (QuakePassives)r.I32(),
+            Weapons = (uint)r.I32() | ((long)r.I32() << 32), ActiveWeapon = (byte)r.U8(),
+            Champion = (byte)r.U8(), WorldType = (QuakeWorldType)r.U8(), Air = r.F32(), MoveState = (SmbMoveState)r.U8(),
+            TrickScore = r.I32(), RunTime = r.F32(), Checkpoint = (byte)r.U8(),
+        };
+        for (int i = 0; i < SmbHudSnapshot.PowerupCount; i++)
+            if (((int)Core.Powerups & (1 << i)) != 0) Core.PowerupTimers[i] = r.F32();
         return !r.Failed;
     }
 }
@@ -117,16 +160,17 @@ public sealed class CenterPrintMessage
 {
     /// <summary>A message replaces an earlier one with the same id; 0 = no id. An empty text removes that message.</summary>
     public int Id;
+    public SmbCenterPrintStyle SourceStyle;
     public CenterPrintStyle Style;
     /// <summary>Seconds; 0 = the default, negative = until replaced.</summary>
     public float Duration;
     /// <summary>Above 0: <c>^COUNT</c> in the text is replaced by this number, which drops by one every <see cref="Duration"/>.</summary>
     public int Count;
-    public readonly FixedText Title = new(96), Text = new(768);
+    public readonly FixedText Title = new(96), Text = new(1024);
 
     public void Write(ref PacketWriter w)
     {
-        w.U8(SmbPackets.Version); w.U16(Id); w.U8((int)Style); w.F32(Duration); w.U16(Count); w.Text(Title); w.Text(Text);
+        w.U8(SmbPackets.Version); w.U16(Id); w.U8((int)Style); w.F32(Duration); w.U16(Count); w.Text(Title); w.Text(Text); w.U8((int)SourceStyle);
     }
 
     public bool TryRead(ReadOnlySpan<byte> payload)
@@ -134,7 +178,7 @@ public sealed class CenterPrintMessage
         PacketReader r = new(payload);
         if (!SmbPackets.Begin(ref r)) return false;
         Id = r.U16(); Style = (CenterPrintStyle)r.U8(); Duration = r.F32(); Count = r.U16();
-        r.Text(Title); r.Text(Text);
+        r.Text(Title); r.Text(Text); SourceStyle = (SmbCenterPrintStyle)r.U8();
         return !r.Failed;
     }
 }
@@ -372,6 +416,7 @@ public enum StatusEffect : byte
     None, Quad, Pentagram, Ring, Biosuit, Wetsuit, Empathy, PowerShield, Antigrav, Sharpshooter, Vampirism, Berserk,
     Burning, Poisoned, Corrosion, Slowness, Weakness, Withering, Levitation, Confused, Inked, Golden, Darkness,
     FieldGenerator, JumpBoots, DoubleJumpBoots, JesterBuff, JesterCurse, NoRepairs, NoPickups, TacoPower,
+    JesterSpeed = 31, JesterJumpBoost = 32,
     Count,
 }
 
@@ -385,11 +430,16 @@ public sealed class StatusEffectsMessage
 
     public void Write(ref PacketWriter w)
     {
+        Write(ref w, TimeLeft);
+    }
+
+    public static void Write(ref PacketWriter w, scoped ReadOnlySpan<float> times)
+    {
         int count = 0;
-        foreach (float left in TimeLeft) if (left != 0) count++;
+        foreach (float left in times) if (left != 0) count++;
         w.U8(SmbPackets.Version); w.U8(count);
-        for (int i = 0; i < TimeLeft.Length; i++)
-            if (TimeLeft[i] != 0) { w.U8(i); w.F32(TimeLeft[i]); }
+        for (int i = 0; i < times.Length; i++)
+            if (times[i] != 0) { w.U8(i); w.F32(times[i]); }
     }
 
     public bool TryRead(ReadOnlySpan<byte> payload)
@@ -403,7 +453,7 @@ public sealed class StatusEffectsMessage
             float left = r.F32();
             if (id > 0 && id < TimeLeft.Length) TimeLeft[id] = left; // an effect newer than this client is skipped
         }
-        return !r.Failed;
+        return !r.Failed && r.Remaining == 0;
     }
 }
 
@@ -412,6 +462,9 @@ public enum ParticleKind : byte { Explosion, Blood, Spark, Beam, Teleport, Picku
 /// <summary><see cref="SmbNetEvents.ParticleEffect"/>. World positions; <c>End</c> matters for beams only.</summary>
 public struct ParticleMessage
 {
+    public SmbParticleKind SourceKind;
+    public int Count;
+    public byte Color;
     public ParticleKind Kind;
     public float X, Y, Z, EndX, EndY, EndZ;
     public float Lifetime, Size;
@@ -421,7 +474,7 @@ public struct ParticleMessage
     public readonly void Write(ref PacketWriter w)
     {
         w.U8(SmbPackets.Version); w.U8((int)Kind); w.F32(X); w.F32(Y); w.F32(Z); w.F32(EndX); w.F32(EndY); w.F32(EndZ);
-        w.F32(Lifetime); w.F32(Size); w.I32((int)Rgba);
+        w.F32(Lifetime); w.F32(Size); w.I32((int)Rgba); w.U8((int)SourceKind); w.U16(Count); w.U8(Color);
     }
 
     public bool TryRead(ReadOnlySpan<byte> payload)
@@ -430,7 +483,7 @@ public struct ParticleMessage
         if (!SmbPackets.Begin(ref r)) return false;
         Kind = (ParticleKind)Math.Min(r.U8(), (int)ParticleKind.Lightning);
         X = r.F32(); Y = r.F32(); Z = r.F32(); EndX = r.F32(); EndY = r.F32(); EndZ = r.F32();
-        Lifetime = r.F32(); Size = r.F32(); Rgba = (uint)r.I32();
+        Lifetime = r.F32(); Size = r.F32(); Rgba = (uint)r.I32(); SourceKind = (SmbParticleKind)r.U8(); Count = r.U16(); Color = (byte)r.U8();
         return !r.Failed;
     }
 }
@@ -447,7 +500,7 @@ public sealed class Nameplate
     public readonly FixedText Name = new(32);
 }
 
-/// <summary><see cref="SmbNetEventsEx.Nameplates"/>: replaces the whole list.</summary>
+/// <summary><see cref="SmbNetEvents.Nameplates"/>: replaces the whole list.</summary>
 public sealed class NameplatesMessage
 {
     public const int MaxPlates = 64;
@@ -496,7 +549,7 @@ public sealed class ScoreRow
     public readonly FixedText Name = new(48);
 }
 
-/// <summary><see cref="SmbNetEventsEx.Scoreboard"/>: the players, best first.</summary>
+/// <summary><see cref="SmbNetEvents.Scoreboard"/>: the players, best first.</summary>
 public sealed class ScoreboardMessage
 {
     public const int MaxRows = 16;

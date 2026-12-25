@@ -59,7 +59,7 @@ public sealed class SmbQuakeModTests
         string path = typeof(SmbQuakeMod).Assembly.Location;
         using var map = new QuakeTestMap(m => m.Add("trigger_relay", new Vector3(0f, 0f, 64f), ("targetname", "relay")), path);
 
-        Assert.Empty(map.Host.Mods!.Errors);
+        Assert.True(map.Host.Mods!.Errors.Count == 0, string.Join("\n", map.Host.Mods.Errors));
         Assert.Equal("smb-quake", Assert.Single(map.Host.Mods.Mods).Id);
         map.Join();
         map.Run(0.5f);

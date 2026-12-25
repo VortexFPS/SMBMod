@@ -1,5 +1,7 @@
+using SMBMod.Server.Weapons;
 using SMBMod.Shared;
 using VortexArena.Common.Framework;
+using VortexArena.Common.Gameplay;
 
 namespace SMBMod.Server.Core;
 
@@ -15,8 +17,22 @@ public static class QuakeHud
     public static SmbHudSnapshot Build(QuakeGame game, QuakePlayerState state, float now)
     {
         Entity player = state.Player;
+        var gun = Shared.Catalogs.QuakeWeapons.Get(player.Smb().Selected);
+        var ammo = gun.Ammo switch
+        {
+            Shared.Catalogs.QuakeAmmo.MultiRockets => AmmoKind.MultiRockets,
+            Shared.Catalogs.QuakeAmmo.Plasma => AmmoKind.Plasma,
+            _ => (AmmoKind)gun.Ammo,
+        };
         var hud = new SmbHudSnapshot
         {
+            Flags = (game.Coop ? HudFlags.Coop : game.Deathmatch ? HudFlags.Deathmatch : 0)
+                | (gun.Has(Shared.Catalogs.QuakeWeaponFlags.Mana) ? HudFlags.Mana : 0),
+            WeaponName = gun.DisplayName,
+            MapTitle = game.MapTitle,
+            Frags = player is Player p ? (int)p.ScoreFrags : (int)player.Frags,
+            ActiveAmmo = ammo,
+            ActiveAmmoCount = ammo == AmmoKind.None ? -1 : (int)Qc.Ammo(player, gun.Ammo),
             Health = (int)MathF.Ceiling(player.Health),
             MaxHealth = (int)(player.MaxHealth > 0f ? player.MaxHealth : 100f),
             Armor = (int)MathF.Ceiling(player.ArmorValue),

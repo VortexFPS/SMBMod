@@ -14,8 +14,6 @@ namespace SMBMod.Server.Core;
 public sealed class QuakePhysicsSystem(QuakeGame game)
 {
     private const float HermesSpeed = 1.5f;
-    private const float SlownessSpeed = 0.25f;
-    private const float AntiGravFactor = 0.25f;
     private const float StompBounce = 300f;
     private const float StompHighBounce = 1.5f;
     private const float StompDamage = 200f;
@@ -117,9 +115,9 @@ public sealed class QuakePhysicsSystem(QuakeGame game)
             return false;
         }
 
-        args.MaxSpeedMultiplier *= SpeedFactor(state, now);
-        if (state.HasPowerup(QuakePowerups.AntiGrav, now))
-            args.GravityMultiplier *= AntiGravFactor;
+        state.Movement = StatusEffects.StatusEffectManager.Modifiers(args.Player);
+        args.MaxSpeedMultiplier *= SpeedFactor(state) * state.Movement.MoveSpeed;
+        args.GravityMultiplier *= state.Movement.Gravity;
         if (QuakeGame.OnGround(args.Player))
             state.UsedDoubleJump = false;
         QuakeGrapple.Pull(state, state.JumpConsumed, args.Dt);
@@ -142,7 +140,7 @@ public sealed class QuakePhysicsSystem(QuakeGame game)
         if (MovesPlayer(state))
             return true;
 
-        args.JumpHeight *= state.JumpFactor;
+        args.JumpHeight *= state.JumpFactor * state.Movement.JumpHeight;
         bool onGround = QuakeGame.OnGround(args.Player);
         if (!onGround && !state.JumpConsumed && !state.UsedDoubleJump && args.Player.WaterLevel < 2
             && state.HasPowerup(QuakePowerups.DoubleJumpBoots, QuakeGame.Now))
@@ -208,8 +206,8 @@ public sealed class QuakePhysicsSystem(QuakeGame game)
         if (QuakeCvars.Physics.Int != 2)
             return false;
 
-        vars.JumpVelocity *= state.JumpFactor;
-        vars.Gravity *= state.HasPowerup(QuakePowerups.AntiGrav, now) ? AntiGravFactor : 1f;
+        vars.JumpVelocity *= state.Movement.JumpHeight;
+        vars.Gravity *= state.Movement.Gravity;
         QuakeMover.Step(state, input, vars, now);
         return true;
     }
@@ -219,13 +217,11 @@ public sealed class QuakePhysicsSystem(QuakeGame game)
             && (game.Mode == QuakeGameMode.JumpsDoneWell || state.Skate.Active || state.Slide.Active || state.Slide.Crouching
                 || QuakeCvars.Physics.Int == 2);
 
-    private static float SpeedFactor(QuakePlayerState state, float now)
+    private static float SpeedFactor(QuakePlayerState state)
     {
         float factor = state.SpeedFactor;
         if (state.Passives.HasFlag(QuakePassives.HermesBoots))
             factor *= HermesSpeed;
-        if (state.HasStatus("slowness", now))
-            factor *= SlownessSpeed;
         return factor;
     }
 

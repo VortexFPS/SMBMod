@@ -114,11 +114,11 @@ public sealed class ArsenalModuleTests : IDisposable
         viewer.IsObserver = true;
         viewer.Spectatee = _p;
         Assert.True(_context.Commands["gameboy"](new ClientCommandContext(_p.PlayerId, _p, "gameboy", [], "", static _ => { })));
-        Assert.True(_module.HandlePacket(_p, [SmbNetEvents.C2S_GameBoyActive, 1, 1, 0, (byte)'A']));
-        Assert.True(_module.HandlePacket(_p, [SmbNetEvents.C2S_GameBoyScreenFrame, 7]));
+        Assert.True(_module.HandlePacket(_p, [SmbNetEvents.C2S_GameBoyActive, 1, 1, 0, 1, (byte)'A']));
+        Assert.True(_module.HandlePacket(_p, [SmbNetEvents.C2S_GameBoyScreenFrame, 1, 0, 1, 7]));
         Run(0.1f);
         Assert.NotEmpty(_context.Recorded.To(viewer, SmbNetEvents.GameBoyState));
-        Assert.Equal([1, 7], Assert.Single(_context.Recorded.To(viewer, SmbNetEvents.GameBoyScreenDelta)));
+        Assert.Equal([(byte)_p.PlayerId, 1, 0, 1, 7], Assert.Single(_context.Recorded.To(viewer, SmbNetEvents.GameBoyScreenDelta)));
     }
 
     [Fact]

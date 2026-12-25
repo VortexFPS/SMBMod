@@ -3,13 +3,19 @@ namespace SMBMod.Shared;
 /// <summary>Everything the Quake status bar shows for one player. Sent as <see cref="SmbNetEvents.HudSnapshot"/>.</summary>
 public struct SmbHudSnapshot : IEquatable<SmbHudSnapshot>
 {
-    public const byte Version = 1;
+    public const byte Version = SmbPackets.Version;
 
     /// <summary>Always enough room for one encoded snapshot.</summary>
-    public const int MaxSize = 256;
+    public const int MaxSize = 768;
+    public string? MapTitle;
+    public string? WeaponName;
 
     public const int PowerupCount = 17;
 
+    public HudFlags Flags;
+    public int Frags;
+    public AmmoKind ActiveAmmo;
+    public int ActiveAmmoCount;
     public int Health;
     public int MaxHealth;
     public int Armor;
@@ -62,95 +68,21 @@ public struct SmbHudSnapshot : IEquatable<SmbHudSnapshot>
         private float _first;
     }
 
-    /// <summary>Encodes into <paramref name="destination"/>; returns the byte count, or -1 when it does not fit.</summary>
     public readonly int Write(Span<byte> destination)
     {
-        var w = new SmbWireWriter(destination);
-        w.Byte(Version);
-        w.Int16(Health);
-        w.Int16(MaxHealth);
-        w.UInt16(Armor);
-        w.Byte((byte)ArmorType);
-        w.Int32((int)Items);
-        w.Int32((int)Powerups);
-        w.Int32((int)Passives);
-        w.Byte((byte)Runes);
-        w.Int64(Weapons);
-        w.Byte(ActiveWeapon);
-        w.UInt16(Shells);
-        w.UInt16(Nails);
-        w.UInt16(Rockets);
-        w.UInt16(Cells);
-        w.UInt16(LavaNails);
-        w.UInt16(MultiRockets);
-        w.UInt16(Plasma);
-        w.Int32(Gold);
-        w.Byte(Champion);
-        w.Byte(Mana);
-        w.Byte((byte)WorldType);
-        w.Byte((byte)Skill);
-        w.UInt16(SecretsFound);
-        w.UInt16(SecretsTotal);
-        w.UInt16(MonstersKilled);
-        w.UInt16(MonstersTotal);
-        w.Single(Air);
-        w.Byte((byte)MoveState);
-        w.Int32(TrickScore);
-        w.Single(RunTime);
-        w.Byte(Checkpoint);
-
-        // Only active powerups carry a timer: the mask above says which ones follow.
-        ReadOnlySpan<float> timers = _powerupTimes;
-        for (int i = 0; i < PowerupCount; i++)
-            if (((int)Powerups & (1 << i)) != 0)
-                w.Single(timers[i]);
-
+        PacketWriter w = new(destination);
+        HudSnapshotMessage.Write(ref w, this, null);
         return w.Failed ? -1 : w.Length;
     }
 
     public static bool TryRead(ReadOnlySpan<byte> source, out SmbHudSnapshot snapshot)
     {
-        snapshot = default;
-        var r = new SmbWireReader(source);
-        if (r.Byte() != Version) return false;
-        snapshot.Health = r.Int16();
-        snapshot.MaxHealth = r.Int16();
-        snapshot.Armor = r.UInt16();
-        snapshot.ArmorType = (QuakeArmorType)r.Byte();
-        snapshot.Items = (QuakeItems)r.Int32();
-        snapshot.Powerups = (QuakePowerups)r.Int32();
-        snapshot.Passives = (QuakePassives)r.Int32();
-        snapshot.Runes = (QuakeRunes)r.Byte();
-        snapshot.Weapons = r.Int64();
-        snapshot.ActiveWeapon = r.Byte();
-        snapshot.Shells = r.UInt16();
-        snapshot.Nails = r.UInt16();
-        snapshot.Rockets = r.UInt16();
-        snapshot.Cells = r.UInt16();
-        snapshot.LavaNails = r.UInt16();
-        snapshot.MultiRockets = r.UInt16();
-        snapshot.Plasma = r.UInt16();
-        snapshot.Gold = r.Int32();
-        snapshot.Champion = r.Byte();
-        snapshot.Mana = r.Byte();
-        snapshot.WorldType = (QuakeWorldType)r.Byte();
-        snapshot.Skill = (QuakeSkill)r.Byte();
-        snapshot.SecretsFound = r.UInt16();
-        snapshot.SecretsTotal = r.UInt16();
-        snapshot.MonstersKilled = r.UInt16();
-        snapshot.MonstersTotal = r.UInt16();
-        snapshot.Air = r.Single();
-        snapshot.MoveState = (SmbMoveState)r.Byte();
-        snapshot.TrickScore = r.Int32();
-        snapshot.RunTime = r.Single();
-        snapshot.Checkpoint = r.Byte();
-        for (int i = 0; i < PowerupCount; i++)
-            if (((int)snapshot.Powerups & (1 << i)) != 0)
-                snapshot.PowerupTimers[i] = r.Single();
-
-        if (!r.Failed) return true;
-        snapshot = default;
-        return false;
+        HudSnapshotMessage message = new();
+        bool ok = message.TryRead(source);
+        snapshot = ok ? message.Core : default;
+        if (ok && !message.MapTitle.IsEmpty) snapshot.MapTitle = message.MapTitle.ToString();
+        if (ok && !message.WeaponName.IsEmpty) snapshot.WeaponName = message.WeaponName.ToString();
+        return ok;
     }
 
     public readonly bool Equals(SmbHudSnapshot other)
@@ -184,25 +116,34 @@ public enum SmbMoveState : byte
 public readonly record struct SmbCenterPrint(string Text, float Duration, SmbCenterPrintStyle Style)
 {
     public const int MaxTextBytes = 1024;
-    public const int MaxSize = MaxTextBytes + 7;
+    public const int MaxSize = MaxTextBytes + 15;
 
     public int Write(Span<byte> destination)
     {
-        var w = new SmbWireWriter(destination);
-        w.Byte((byte)Style);
-        w.Single(Duration);
-        w.String(Text, MaxTextBytes);
+        var message = new CenterPrintMessage
+        {
+            Duration = Duration, SourceStyle = Style,
+            Style = Style switch
+            {
+                SmbCenterPrintStyle.Story => CenterPrintStyle.Typewriter,
+                SmbCenterPrintStyle.Normal => CenterPrintStyle.None,
+                _ => CenterPrintStyle.Bold,
+            },
+        };
+        Span<byte> bytes = stackalloc byte[MaxTextBytes];
+        System.Text.Encoding.UTF8.GetEncoder().Convert(Text.AsSpan(), bytes, true, out int chars, out _, out _);
+        message.Text.Set(Text.AsSpan(0, chars));
+        PacketWriter w = new(destination);
+        message.Write(ref w);
         return w.Failed ? -1 : w.Length;
     }
 
     public static bool TryRead(ReadOnlySpan<byte> source, out SmbCenterPrint message)
     {
-        var r = new SmbWireReader(source);
-        var style = (SmbCenterPrintStyle)r.Byte();
-        float duration = r.Single();
-        string text = r.String();
-        message = r.Failed ? default : new SmbCenterPrint(text, duration, style);
-        return !r.Failed;
+        CenterPrintMessage m = new();
+        bool ok = m.TryRead(source);
+        message = ok ? new(m.Text.ToString(), m.Duration, m.SourceStyle) : default;
+        return ok;
     }
 }
 
@@ -216,34 +157,35 @@ public readonly record struct SmbParticleEffect(
     byte Color = 0,
     float Duration = 0f)
 {
-    public const int Size = 32;
+    public const int Size = 42;
 
     public int Write(Span<byte> destination)
     {
-        var w = new SmbWireWriter(destination);
-        w.Byte((byte)Kind);
-        w.Single(X);
-        w.Single(Y);
-        w.Single(Z);
-        w.Single(EndX);
-        w.Single(EndY);
-        w.Single(EndZ);
-        w.UInt16(Count);
-        w.Byte(Color);
-        w.Single(Duration);
+        ParticleMessage m = new()
+        {
+            X = X, Y = Y, Z = Z, EndX = EndX, EndY = EndY, EndZ = EndZ, Lifetime = Duration,
+            Count = Count, Color = Color, SourceKind = Kind,
+            Kind = Kind switch
+            {
+                SmbParticleKind.Beam or SmbParticleKind.Grapple => ParticleKind.Beam,
+                SmbParticleKind.Lightning => ParticleKind.Lightning,
+                SmbParticleKind.Blood or SmbParticleKind.Gib => ParticleKind.Blood,
+                SmbParticleKind.LavaSplash => ParticleKind.Fire,
+                SmbParticleKind.TeleportFog => ParticleKind.Teleport,
+                SmbParticleKind.Explosion or SmbParticleKind.TarExplosion => ParticleKind.Explosion,
+                _ => ParticleKind.Spark,
+            },
+        };
+        PacketWriter w = new(destination);
+        m.Write(ref w);
         return w.Failed ? -1 : w.Length;
     }
 
     public static bool TryRead(ReadOnlySpan<byte> source, out SmbParticleEffect effect)
     {
-        var r = new SmbWireReader(source);
-        effect = new SmbParticleEffect(
-            (SmbParticleKind)r.Byte(),
-            r.Single(), r.Single(), r.Single(),
-            r.Single(), r.Single(), r.Single(),
-            r.UInt16(), r.Byte(), r.Single());
-        if (!r.Failed) return true;
-        effect = default;
-        return false;
+        ParticleMessage m = default;
+        bool ok = m.TryRead(source);
+        effect = ok ? new(m.SourceKind, m.X, m.Y, m.Z, m.EndX, m.EndY, m.EndZ, m.Count, m.Color, m.Lifetime) : default;
+        return ok;
     }
 }

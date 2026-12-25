@@ -17,6 +17,10 @@ public static class SmbNetEvents
     public const int HordeWaveState = 7;        // Horde / TD wave number, monsters remaining, boss HP bar
     public const int StatusEffectsSync = 8;     // Active status effects bitmask & remaining timers
     public const int ParticleEffect = 9;        // Custom Quake particle/beam/explosion visual hint
+    public const int Nameplates = 10;
+    public const int Scoreboard = 11;
+    public const int ScreenChange = 12;
+    public const int MusicChange = 13;
     public const int GameBoyState = 20;         // Game Boy weapon active/equipped/spectator target/cartridge sync
     public const int GameBoyScreenDelta = 21;   // Compressed/tiled 128x128 spectator screen stream chunk
     public const int GameBoyAudioHint = 22;     // Spectator audio cue sync

@@ -1,5 +1,11 @@
 using System.Numerics;
 using SMBMod.Shared;
+using SMBMod.Server.StatusEffects;
+using SMBMod.Server.Weapons;
+using QuakePassives = SMBMod.Shared.QuakePassives;
+using Catalog = SMBMod.Shared.Catalogs;
+using Effect = SMBMod.Shared.Catalogs.QuakeStatusEffectId;
+using Gun = SMBMod.Shared.Catalogs.QuakeWeaponId;
 using VortexArena.Common.Framework;
 
 namespace SMBMod.Server.Core;
@@ -24,7 +30,28 @@ public sealed class QuakePlayerState
 {
     private static readonly int[] AmmoLimits = [100, 200, 100, 200, 200, 100, 200];
 
-    private readonly int[] _ammo = new int[AmmoLimits.Length];
+    // Explicit maps: the catalog and the original Quake bit fields have different orders.
+    private static readonly Catalog.QuakeAmmo[] AmmoIds =
+    [
+        Catalog.QuakeAmmo.Shells, Catalog.QuakeAmmo.Nails, Catalog.QuakeAmmo.Rockets, Catalog.QuakeAmmo.Cells,
+        Catalog.QuakeAmmo.LavaNails, Catalog.QuakeAmmo.MultiRockets, Catalog.QuakeAmmo.Plasma,
+    ];
+    private static readonly Gun[] Guns =
+    [
+        Gun.Axe, Gun.Shotgun, Gun.SuperShotgun, Gun.Nailgun, Gun.SuperNailgun, Gun.GrenadeLauncher,
+        Gun.RocketLauncher, Gun.Lightning, Gun.LaserCannon, Gun.ProximityGun, Gun.Hammer, Gun.None,
+        Gun.LavaNailgun, Gun.LavaSuperNailgun, Gun.MultiGrenade, Gun.MultiRocket, Gun.PlasmaGun, Gun.Gameboy,
+    ];
+    private static readonly Effect[] Effects =
+    [
+        Effect.Invisibility, Effect.Invulnerability, Effect.Biosuit, Effect.Quad, Effect.Wetsuit,
+        Effect.EmpathyShields, Effect.None, Effect.PowerShield, Effect.Antigrav, Effect.None,
+        Effect.FieldGen, Effect.JumpBoots, Effect.SharpShooter, Effect.None, Effect.DoubleJumpBoots,
+        Effect.Vampirism, Effect.Berserk,
+    ];
+    private long _extraWeapons;
+    private QuakeItems _items;
+    internal StatusModifiers Movement = StatusModifiers.None;
     private readonly float[] _powerupUntil = new float[SmbHudSnapshot.PowerupCount];
     private readonly Dictionary<string, float> _statusUntil = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _customKeys = new(StringComparer.OrdinalIgnoreCase);
@@ -34,18 +61,56 @@ public sealed class QuakePlayerState
     public Entity Player { get; }
 
     // ----- items -----
-    public QuakeArmorType ArmorType { get; set; }
+    public QuakeArmorType ArmorType
+    {
+        get => (QuakeArmorType)Player.Smb().Armor;
+        set => Player.Smb().Armor = (Catalog.QuakeArmor)value;
+    }
 
-    public QuakeItems Items { get; set; }
+    private const QuakeItems Keys = QuakeItems.KeyGold | QuakeItems.KeySilver;
+    public QuakeItems Items
+    {
+        get => _items | ((QuakeItems)Player.Smb().Keys & Keys);
+        set
+        {
+            _items = value & ~Keys;
+            var state = Player.Smb();
+            state.Keys = (state.Keys & ~(int)Keys) | (int)(value & Keys);
+        }
+    }
 
     public QuakeRunes Runes { get; set; }
 
-    public QuakePassives Passives { get; set; }
+    public QuakePassives Passives
+    {
+        get => (QuakePassives)Player.Smb().Passives;
+        set => Player.Smb().Passives = (Catalog.QuakePassive)value;
+    }
 
     /// <summary>Owned weapons, one bit per <see cref="QuakeWeapon"/>.</summary>
-    public long Weapons { get; set; }
+    public long Weapons
+    {
+        get
+        {
+            long bits = _extraWeapons;
+            foreach (var id in Player.Smb().Owned)
+            {
+                int index = Array.IndexOf(Guns, id);
+                if (index >= 0) bits |= 1L << index;
+            }
+            return bits;
+        }
+    }
 
-    public QuakeWeapon ActiveWeapon { get; set; }
+    public QuakeWeapon ActiveWeapon
+    {
+        get
+        {
+            Gun id = Player.Smb().Selected;
+            int index = id == Gun.None ? -1 : Array.IndexOf(Guns, id);
+            return index < 0 ? (QuakeWeapon)byte.MaxValue : (QuakeWeapon)index;
+        }
+    }
 
     /// <summary>Currency of the shop.</summary>
     public int Gold { get; set; }
@@ -53,10 +118,10 @@ public sealed class QuakePlayerState
     /// <summary>The selected champion, 0 for none.</summary>
     public byte Champion { get; set; }
 
-    public int Mana { get; set; } = 100;
+    public int Mana { get => (int)Player.Smb().Mana; set => Player.Smb().Mana = value; }
 
     /// <summary>Health of the field generator powerup's shield.</summary>
-    public float FieldGeneratorHealth { get; set; }
+    public float FieldGeneratorHealth { get => Player.Smb().FieldGeneratorHealth; set => Player.Smb().FieldGeneratorHealth = value; }
 
     /// <summary>Movement speed factor of the champion or item that set it.</summary>
     public float SpeedFactor { get; set; } = 1f;
@@ -68,8 +133,6 @@ public sealed class QuakePlayerState
 
     // ----- timers -----
     public float NextHealthTick { get; set; }
-
-    public float NextManaTick { get; set; }
 
     public float NextArmorTick { get; set; }
 
@@ -131,10 +194,7 @@ public sealed class QuakePlayerState
 
     public AntilagHistory Antilag { get; } = new();
 
-    /// <summary>The Game Boy state, set by the Game Boy module; the core only shows it to other players.</summary>
-    public object? GameBoy { get; set; }
-
-    public bool GameBoyActive { get; set; }
+    public bool GameBoyActive => GameBoy.Of(Player).Active;
 
     internal bool Glowing { get; set; }
 
@@ -150,9 +210,9 @@ public sealed class QuakePlayerState
     internal float NextFullSnapshot;
 
     // ----- ammo -----
-    public int GetAmmo(QuakeAmmo type) => _ammo[(int)type];
+    public int GetAmmo(QuakeAmmo type) => (int)Qc.Ammo(Player, AmmoIds[(int)type]);
 
-    public void SetAmmo(QuakeAmmo type, int amount) => _ammo[(int)type] = Math.Clamp(amount, 0, AmmoLimits[(int)type]);
+    public void SetAmmo(QuakeAmmo type, int amount) => Qc.SetAmmo(Player, AmmoIds[(int)type], Math.Clamp(amount, 0, AmmoLimits[(int)type]));
 
     /// <summary>Adds ammunition up to the limit and returns whether the player could take any of it.</summary>
     public bool GiveAmmo(QuakeAmmo type, int amount)
@@ -167,55 +227,94 @@ public sealed class QuakePlayerState
     // ----- weapons -----
     public bool HasWeapon(QuakeWeapon weapon) => (Weapons & (1L << (int)weapon)) != 0;
 
-    public void GiveWeapon(QuakeWeapon weapon) => Weapons |= 1L << (int)weapon;
+    public void GiveWeapon(QuakeWeapon weapon)
+    {
+        if ((int)weapon < Guns.Length && Guns[(int)weapon] is not Gun.None)
+            QuakeWeaponRegistry.Give(Player, Guns[(int)weapon], ammo: false);
+        else _extraWeapons |= 1L << (int)weapon;
+    }
 
-    public void RemoveWeapon(QuakeWeapon weapon) => Weapons &= ~(1L << (int)weapon);
+    public void RemoveWeapon(QuakeWeapon weapon)
+    {
+        if ((int)weapon < Guns.Length && Guns[(int)weapon] is not Gun.None)
+            QuakeWeaponRegistry.Take(Player, Guns[(int)weapon]);
+        else _extraWeapons &= ~(1L << (int)weapon);
+    }
 
-    // ----- powerups -----
-    public bool HasPowerup(int index, float now) => _powerupUntil[index] > now;
+    // Only powers without a catalog equivalent keep a private timer.
+    private float Left(int index, float now) => Effects[index] == Effect.None
+        ? MathF.Max(0, _powerupUntil[index] - now)
+        : Player.Smb().Effects[Effects[index]]?.Remaining(now) ?? 0;
 
+    public bool HasPowerup(int index, float now) => Left(index, now) > 0;
     public bool HasPowerup(QuakePowerups powerup, float now) => HasPowerup(IndexOf(powerup), now);
-
     public float PowerupTimeLeft(QuakePowerups powerup, float now)
-        => MathF.Max(0f, _powerupUntil[IndexOf(powerup)] - now);
+    {
+        float left = Left(IndexOf(powerup), now);
+        return float.IsPositiveInfinity(left) ? -1 : left;
+    }
 
-    /// <summary>Gives a powerup, or extends the time that is left of it.</summary>
     public void GivePowerup(QuakePowerups powerup, float now, float duration)
     {
         int index = IndexOf(powerup);
-        _powerupUntil[index] = MathF.Max(_powerupUntil[index], now) + duration;
-        if (powerup == QuakePowerups.FieldGenerator)
-            FieldGeneratorHealth = 100f;
+        if (Effects[index] != Effect.None) StatusEffectManager.Stack(Player, Effects[index], duration);
+        else _powerupUntil[index] = MathF.Max(_powerupUntil[index], now) + duration;
     }
 
-    public void RemovePowerup(QuakePowerups powerup) => _powerupUntil[IndexOf(powerup)] = 0f;
+    public void RemovePowerup(QuakePowerups powerup)
+    {
+        int index = IndexOf(powerup);
+        if (Effects[index] != Effect.None) StatusEffectManager.Remove(Player, Effects[index]);
+        else _powerupUntil[index] = 0;
+    }
 
     public void ClearPowerups()
     {
         Array.Clear(_powerupUntil);
-        FieldGeneratorHealth = 0f;
+        foreach (var id in Effects)
+            if (id != Effect.None) StatusEffectManager.Remove(Player, id);
+        FieldGeneratorHealth = 0;
     }
 
     public QuakePowerups ActivePowerups(float now)
     {
         int bits = 0;
-        for (int i = 0; i < _powerupUntil.Length; i++)
-        {
-            if (_powerupUntil[i] > now)
-                bits |= 1 << i;
-        }
+        for (int i = 0; i < Effects.Length; i++)
+            if (HasPowerup(i, now)) bits |= 1 << i;
         return (QuakePowerups)bits;
     }
 
     // ----- status effects -----
-    public bool HasStatus(string name, float now) => _statusUntil.TryGetValue(name, out float until) && until > now;
+    public bool HasStatus(string name, float now)
+    {
+        if (Catalog.QuakeStatusEffects.Find(name) is { } def)
+            return Player.Smb().Effects[def.Id]?.Remaining(now) > 0;
+        return _statusUntil.TryGetValue(name, out float until) && until > now;
+    }
 
-    public void SetStatus(string name, float until) => _statusUntil[name] = until;
+    public void SetStatus(string name, float until)
+    {
+        if (Catalog.QuakeStatusEffects.Find(name) is { } def)
+        {
+            if (until <= QuakeGame.Now) StatusEffectManager.Remove(Player, def.Id);
+            else StatusEffectManager.Apply(Player, def.Id, until - QuakeGame.Now);
+        }
+        else _statusUntil[name] = until;
+    }
 
-    public void ClearStatus(string name) => _statusUntil.Remove(name);
+    public void ClearStatus(string name)
+    {
+        if (Catalog.QuakeStatusEffects.Find(name) is { } def) StatusEffectManager.Remove(Player, def.Id);
+        else _statusUntil.Remove(name);
+    }
 
     public IEnumerable<string> ActiveStatuses(float now)
-        => _statusUntil.Where(pair => pair.Value > now).Select(pair => pair.Key);
+    {
+        foreach (var effect in Player.Smb().Effects.Active)
+            if (effect.Remaining(now) > 0) yield return Catalog.QuakeStatusEffects.Get(effect.Id).NetName;
+        foreach (var pair in _statusUntil)
+            if (pair.Value > now) yield return pair.Key;
+    }
 
     // ----- life cycle -----
 
@@ -235,7 +334,7 @@ public sealed class QuakePlayerState
         PausedUntil = 0f;
         TriggerPeaceUntil = 0f;
         LastDamageTime = float.NegativeInfinity;
-        NextHealthTick = NextManaTick = NextArmorTick = now + 1f;
+        NextHealthTick = NextArmorTick = now + 1f;
         JumpConsumed = true;
         UsedDoubleJump = false;
         Mana = 100;
@@ -250,12 +349,9 @@ public sealed class QuakePlayerState
         ArmorType = QuakeArmorType.None;
         Items = QuakeItems.None;
         _customKeys.Clear();
-        Array.Clear(_ammo);
-        Weapons = 0;
-        GiveWeapon(QuakeWeapon.Axe);
-        GiveWeapon(QuakeWeapon.Shotgun);
-        ActiveWeapon = QuakeWeapon.Shotgun;
-        SetAmmo(QuakeAmmo.Shells, 25);
+        // The arsenal's spawn hook has already equipped the player and reset ammunition.
+        _extraWeapons = 0;
+        Movement = StatusModifiers.None;
     }
 
     internal static int IndexOf(QuakePowerups powerup) => BitOperations.TrailingZeroCount((uint)powerup);

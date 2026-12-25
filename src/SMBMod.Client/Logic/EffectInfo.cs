@@ -45,6 +45,8 @@ public readonly record struct EffectInfo(string Name, string Icon, uint Rgba, fl
         Set(StatusEffect.NoRepairs, "No Repairs", "", 0xFF8060FF, 0f);
         Set(StatusEffect.NoPickups, "No Pickups", "", 0xFF8060FF, 0f);
         Set(StatusEffect.TacoPower, "Taco Power", "", 0xFFC060FF, 0f);
+        Set(StatusEffect.JesterSpeed, "Jester Speed", "", 0x80FF80FF, 0f);
+        Set(StatusEffect.JesterJumpBoost, "Jester Jump Boost", "", 0xE0F080FF, 0f);
         return all;
 
         void Set(StatusEffect effect, string name, string icon, uint rgba, float tint) => all[(int)effect] = new(name, icon, rgba, tint);

@@ -12,6 +12,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <LinkerFlavor>lld</LinkerFlavor>
     <UseSystemResourceKeys>true</UseSystemResourceKeys>
+    <InvariantTimezone>true</InvariantTimezone>
     <IlcOptimizationPreference>Speed</IlcOptimizationPreference>
     <RootNamespace>SMBMod.Client</RootNamespace>
   </PropertyGroup>

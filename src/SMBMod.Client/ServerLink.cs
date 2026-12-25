@@ -12,9 +12,6 @@ internal static class ServerLink
     public static bool ChampionAbility(int ability) { PacketWriter w = new(stackalloc byte[8]); SmbClientMessages.ChampionAbility(ref w, ability); return Send(w); }
     public static bool RadialSelect(int menuId, int entryId) { PacketWriter w = new(stackalloc byte[8]); SmbClientMessages.RadialSelect(ref w, menuId, entryId); return Send(w); }
     public static bool VoteCast(int vote) { PacketWriter w = new(stackalloc byte[8]); SmbClientMessages.VoteCast(ref w, vote); return Send(w); }
-    public static bool GameBoyActive(GameBoyMode mode, ReadOnlySpan<char> cart) { PacketWriter w = new(stackalloc byte[256]); SmbClientMessages.GameBoyActive(ref w, mode, cart); return Send(w); }
-    public static bool GameBoyLaunchCart(ReadOnlySpan<char> cart) { PacketWriter w = new(stackalloc byte[256]); SmbClientMessages.GameBoyLaunchCart(ref w, cart); return Send(w); }
-    public static bool GameBoyButtons(int player1, int player2) { PacketWriter w = new(stackalloc byte[8]); SmbClientMessages.GameBoyButtons(ref w, player1, player2); return Send(w); }
 
-    public static bool Send(in PacketWriter w) => !w.Failed && Mod.SendToServer(w.Written);
+    private static bool Send(in PacketWriter w) => !w.Failed && Mod.SendToServer(w.Written);
 }

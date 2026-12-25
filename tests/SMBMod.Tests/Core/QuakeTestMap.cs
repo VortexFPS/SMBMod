@@ -72,10 +72,15 @@ public sealed class TestTransport : IServerModTransport
 /// <summary>A real server on a flat floor with the mod loaded and any map entities a test needs.</summary>
 public sealed class QuakeTestMap : IDisposable
 {
-    public QuakeTestMap(Action<QuakeTestMap>? prepare = null, string? assembly = null)
+    public QuakeTestMap(Action<QuakeTestMap>? prepare = null, string? assembly = null, bool registerContent = false)
     {
         Api.Services = new EngineServices(new CollisionWorld());
         GameRegistries.Bootstrap();
+        if (registerContent)
+        {
+            _registered = typeof(SmbQuakeMod).Assembly;
+            Assert.Empty(GameRegistries.RegisterModAssembly(_registered).Problems);
+        }
         Collision.AddBrush(Brush.FromBox(new Vector3(-4096f, -4096f, -64f), new Vector3(4096f, 4096f, 0f), SuperContents.Solid));
         Entities.Add(new EntityDict("worldspawn"));
         Entities.Add(new EntityDict("info_player_deathmatch", new Vector3(0f, 0f, 32f)));
@@ -171,5 +176,11 @@ public sealed class QuakeTestMap : IDisposable
 
     public static void Use(QuakeTriggerEntity entity, Entity activator) => entity.Edict.Use!(entity.Edict, activator);
 
-    public void Dispose() => Host.Shutdown();
+    private readonly System.Reflection.Assembly? _registered;
+
+    public void Dispose()
+    {
+        Host.Shutdown();
+        if (_registered != null) GameRegistries.UnregisterModAssembly(_registered);
+    }
 }

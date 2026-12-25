@@ -264,8 +264,6 @@ public static class QuakeMover
         if (state.JumpConsumed && !mayHold)
             return false;
 
-        if (state.HasPowerup(QuakePowerups.JumpBoots, now))
-            height *= 1.5f;
         player.Velocity = player.Velocity with { Z = player.Velocity.Z + height };
         QuakeGame.ClearOnGround(player);
         state.JumpConsumed = true;

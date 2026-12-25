@@ -96,7 +96,10 @@ public sealed class GameBoyState
     public bool Changed;
     /// <summary>Name of the cartridge that is running; empty in the menu.</summary>
     public string Cart = "";
-    public byte Buttons1, Buttons2;
+    public byte Buttons1, Buttons2, Session;
+    public bool Menu, Muted, Watched;
+    public byte? LastShot;
+    public Shared.GameBoy.GameBoyScreenRelay? Relay;
     public float NextFrame, NextState;
     /// <summary>The player whose screen this spectator was last sent.</summary>
     public Entity? Watching;
@@ -123,7 +126,8 @@ public static class GameBoy
     public static void ForceLower(Entity player)
     {
         if (!States.TryGetValue(player, out GameBoyState? s) || !s.Active) return;
-        s.Active = false;
+        s.Active = s.Menu = false;
+        s.Relay = null;
         s.Changed = true;
         s.Buttons1 = s.Buttons2 = 0;
         s.RaiseCooldown = Qc.Time + 0.45f;

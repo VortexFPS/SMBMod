@@ -1,4 +1,5 @@
 using SMBMod.Shared;
+using SMBMod.Shared.GameBoy;
 
 namespace SMBMod.Tests.Client;
 
@@ -116,8 +117,10 @@ public static class SampleMessages
 
     public static byte[] GameBoy(bool equipped = true, bool active = true, bool watching = false, bool broadcast = false, string cart = "smb")
     {
-        GameBoyStateMessage m = new() { Equipped = equipped, Active = active, Watching = watching, Broadcast = broadcast, Player1Buttons = 2 };
-        m.Cart.Set(cart); m.OwnerName.Set("Baron");
-        return Encode((ref PacketWriter w) => m.Write(ref w));
+        byte[] buffer = new byte[128];
+        var flags = (equipped ? GameBoyFlags.Equipped : 0) | (broadcast ? GameBoyFlags.Watched : 0)
+            | (watching ? GameBoyFlags.Watching : 0) | (active ? 0 : GameBoyFlags.PutAway);
+        var status = new GameBoyStatus(active ? GameBoyMode.Playing : GameBoyMode.Closed, 1, flags, cart);
+        return buffer[..GameBoyProtocol.WriteState(buffer, watching ? (byte)2 : (byte)1, status, default)];
     }
 }

@@ -32,6 +32,8 @@ public sealed class QuakeGame
     /// <summary>Best times of the slide and JumpsDoneWell runs.</summary>
     public QuakeRunRecords Records { get; } = new();
 
+    public string MapTitle { get; set; } = "";
+
     public string MapName { get; set; } = "";
 
     /// <summary>The <c>worldtype</c> key of the map's worldspawn.</summary>

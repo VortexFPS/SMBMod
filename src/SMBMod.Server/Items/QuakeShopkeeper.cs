@@ -1,5 +1,3 @@
-using System.Buffers.Binary;
-using System.Text;
 using SMBMod.Server.Weapons;
 using SMBMod.Shared.Catalogs;
 using VortexArena.Common.Framework;
@@ -21,7 +19,6 @@ public static class QuakeShopkeeper
     private const int IdHeal = 1, IdArmor = 2, IdAmmo = 3, IdWeapon = 100, IdPassive = 300;
     /// <summary>The window's tabs, as the client numbers them.</summary>
     private const byte TabWeapons = 0, TabAmmo = 1, TabArmor = 2, TabPowerups = 3, TabUpgrades = 4;
-    private const byte FlagOwned = 1, FlagUnavailable = 2;
 
     public readonly record struct Offer(int Id, string Name, byte Tab, int Cost, string DisplayName, string Description, string Icon);
 
@@ -190,41 +187,27 @@ public static class QuakeShopkeeper
     /// </summary>
     public static byte[] Encode(Entity player, bool show)
     {
-        using MemoryStream stream = new();
         List<Offer> offers = Offers();
-        Span<byte> number = stackalloc byte[4];
-        stream.WriteByte(1);
-        stream.WriteByte((byte)((show && IsOpen ? 1 : 0) | (IsOpen ? 2 : 0) | 4));
-        BinaryPrimitives.WriteInt32LittleEndian(number, Points(player));
-        stream.Write(number);
-        stream.WriteByte((byte)offers.Count);
-        stream.WriteByte(0);
-        foreach (Offer offer in offers)
+        Shared.ShopStateMessage shop = new()
         {
+            Open = show && IsOpen, MayOpen = IsOpen, Gold = Points(player), Total = offers.Count,
+        };
+        for (int i = 0; i < offers.Count; i++)
+        {
+            Offer offer = offers[i];
             bool owned = offer.Id >= IdPassive ? Qc.HasPassive(player, QuakeShop.Passives[offer.Id - IdPassive].Id)
                 : offer.Id >= IdWeapon && QuakeWeaponRegistry.Has(player, (QuakeWeaponId)(offer.Id - IdWeapon));
-            stream.WriteByte(1);
-            U16(offer.Id);
-            stream.WriteByte(offer.Tab);
-            U16(offer.Cost);
-            stream.WriteByte((byte)((owned ? FlagOwned : 0) | (IsOpen ? 0 : FlagUnavailable)));
-            Text(offer.DisplayName);
-            Text(offer.Description);
-            Text(offer.Icon);
+            var row = shop.Items[i];
+            row.Id = offer.Id;
+            row.Category = (Shared.ShopCategory)offer.Tab;
+            row.Cost = offer.Cost;
+            row.Flags = (owned ? Shared.ShopItemFlags.Owned : 0) | (IsOpen ? 0 : Shared.ShopItemFlags.Unavailable);
+            row.Name.Set(offer.DisplayName);
+            row.Description.Set(offer.Description);
+            row.Icon.Set(offer.Icon);
         }
-        stream.WriteByte(0);
-        return stream.ToArray();
-
-        void U16(int value)
-        {
-            stream.WriteByte((byte)value);
-            stream.WriteByte((byte)(value >> 8));
-        }
-        void Text(string text)
-        {
-            byte[] bytes = Encoding.UTF8.GetBytes(text);
-            U16(bytes.Length);
-            stream.Write(bytes);
-        }
+        Shared.PacketWriter writer = new(stackalloc byte[Shared.SmbPackets.MaxServerPayload]);
+        shop.Write(ref writer);
+        return writer.Written.ToArray();
     }
 }

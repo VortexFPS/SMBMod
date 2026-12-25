@@ -28,9 +28,8 @@ public class PacketTests
         { SmbNetEvents.HordeWaveState, SampleMessages.Wave() },
         { SmbNetEvents.StatusEffectsSync, SampleMessages.Effects((StatusEffect.Quad, 12f)) },
         { SmbNetEvents.ParticleEffect, SampleMessages.Particle(ParticleKind.Beam, 1, 2, 3) },
-        { SmbNetEventsEx.Nameplates, SampleMessages.Nameplates((5, "Grunt", NameplateFlags.Monster, 80)) },
-        { SmbNetEventsEx.Scoreboard, SampleMessages.Scores() },
-        { SmbNetEvents.GameBoyState, SampleMessages.GameBoy() },
+        { SmbNetEvents.Nameplates, SampleMessages.Nameplates((5, "Grunt", NameplateFlags.Monster, 80)) },
+        { SmbNetEvents.Scoreboard, SampleMessages.Scores() },
     };
 
     [Theory]
@@ -119,12 +118,6 @@ public class PacketTests
         Assert.False(SmbClientMessages.TryReadVoteCast([1], out _));
         Assert.True(SmbClientMessages.TryReadRadialSelect(Body((ref PacketWriter w) => SmbClientMessages.RadialSelect(ref w, 7, 42), SmbNetEvents.C2S_RadialSelect), out int menu, out int entry));
         Assert.Equal((7, 42), (menu, entry));
-        FixedText cart = new(64);
-        Assert.True(SmbClientMessages.TryReadGameBoyActive(Body((ref PacketWriter w) => SmbClientMessages.GameBoyActive(ref w, GameBoyMode.Menu, "goat"), SmbNetEvents.C2S_GameBoyActive), out GameBoyMode mode, cart));
-        Assert.Equal((GameBoyMode.Menu, "goat"), (mode, cart.ToString()));
-        Assert.True(SmbClientMessages.TryReadGameBoyButtons(Body((ref PacketWriter w) => SmbClientMessages.GameBoyButtons(ref w, 5, 48), SmbNetEvents.C2S_GameBoyButtonSync), out int p1, out int p2));
-        Assert.Equal((5, 48), (p1, p2));
-
         static byte[] Body(PacketBody body, byte opcode)
         {
             byte[] bytes = SampleMessages.Encode(body);
@@ -134,27 +127,20 @@ public class PacketTests
     }
 
     [Fact]
-    public void GameBoyScreen_ArrivesTileByTile_ThroughSmallMessages()
+    public void CoreMessagesFeedTheActualHudReaders()
     {
-        Random random = new(5);
-        byte[] screen = new byte[GameBoyScreenCodec.Pixels], sent = new byte[screen.Length], seen = new byte[screen.Length], palette = new byte[16], seenPalette = new byte[16];
-        for (int i = 0; i < screen.Length; i++) screen[i] = (byte)(i < 8000 ? random.Next(16) : 3);
-        for (int i = 0; i < 16; i++) palette[i] = (byte)(i == 4 ? 140 : i);
-        sent.AsSpan().Fill(0xFF);
-        int cursor = 0, messages = 0;
-        byte[] buffer = new byte[850];
-        while (true)
-        {
-            PacketWriter w = new(buffer);
-            int tiles = GameBoyScreenCodec.WriteChanged(ref w, buffer.Length, screen, sent, palette, ref cursor);
-            Assert.False(w.Failed);
-            if (tiles == 0) break;
-            Assert.True(GameBoyScreenCodec.TryApply(w.Written, seen, seenPalette));
-            Assert.True(++messages < 20);
-        }
-        Assert.Equal(screen, seen);
-        Assert.Equal(palette, seenPalette);
-        Assert.False(GameBoyScreenCodec.TryApply(new byte[] { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9, 1, 2 }, seen, seenPalette));
+        ClientState state = new();
+        byte[] buffer = new byte[2048];
+        var hud = new SmbHudSnapshot { Health = 73, Mana = 68, Air = 3, TrickScore = 17, Checkpoint = 2, RunTime = 5, MoveState = SmbMoveState.Sliding };
+        Assert.True(state.Receive(SmbNetEvents.HudSnapshot, buffer[..hud.Write(buffer)]));
+        Assert.Equal(hud, state.Hud.Core);
+        Assert.Equal(73, state.Hud.Health);
+        var screen = new SmbScreenChange(1, 0, 0, 0.5f, 1);
+        var music = new SmbMusicChange("level", 1, 2, 3);
+        Assert.True(state.Receive(12, buffer[..screen.Write(buffer)]));
+        Assert.True(state.Receive(13, buffer[..music.Write(buffer)]));
+        Assert.Equal(screen, state.Screen);
+        Assert.Equal(music, state.Music);
     }
 
     [Fact]

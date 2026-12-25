@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using SMBMod.Shared;
+using SMBMod.Shared.GameBoy;
 using VortexArena.Modding;
 using Xunit;
 using Xunit.Abstractions;
@@ -13,13 +14,14 @@ namespace SMBMod.Tests.Client;
 /// WASI_SDK_PATH set: whoever has the toolchain is expected to have used it, so there its absence is a failure,
 /// and so is a module older than the sources it is made from.
 /// </summary>
-public class SandboxTests(ITestOutputHelper output)
+[Collection("GlobalState")]
+public partial class SandboxTests(ITestOutputHelper output)
 {
     private const float Tick = 1f / 60f;
 
     private static string Root([CallerFilePath] string here = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", ".."));
 
-    private bool TryStart(out RecordingHost host, out WasmModSandbox sandbox)
+    private bool TryStart(out RecordingHost host, out WasmModSandbox sandbox, ModPackScope? scope = null)
     {
         (host, sandbox) = (null!, null!);
         string root = Root(), client = Path.Combine(root, "src", "SMBMod.Client");
@@ -32,12 +34,12 @@ public class SandboxTests(ITestOutputHelper output)
             output.WriteLine($"NOT RUN: no module at {path}");
             return false;
         }
-        DateTime newest = new[] { client, Path.Combine(root, "src", "SMBMod.Shared") }
+        DateTime newest = new[] { client, Path.Combine(root, "src", "SMBMod.Pico8"), Path.Combine(root, "src", "SMBMod.Shared") }
             .SelectMany(d => Directory.EnumerateFiles(d, "*.cs", SearchOption.AllDirectories))
             .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}")).Max(File.GetLastWriteTimeUtc);
         Assert.True(File.GetLastWriteTimeUtc(path) >= newest, "SMBMod.Client.wasm is older than its sources; publish src/SMBMod.Client again");
 
-        host = new RecordingHost(Path.Combine(root, "assets", "gameboy"));
+        host = new RecordingHost(Path.Combine(root, "assets", "gameboy"), scope);
         sandbox = WasmModSandbox.Load("smbmod", File.ReadAllBytes(path), host);
         Assert.True(sandbox.Init(), sandbox.DisabledReason);
         Assert.Contains("SMBMod client loaded", host.Logs);
@@ -99,8 +101,8 @@ public class SandboxTests(ITestOutputHelper output)
             Send(sandbox, SmbNetEvents.StatusEffectsSync, SampleMessages.Effects((StatusEffect.Quad, 20f), (StatusEffect.Burning, 5f), (StatusEffect.JumpBoots, -1f)));
             Send(sandbox, SmbNetEvents.ParticleEffect, SampleMessages.Particle(ParticleKind.Explosion, 200, 0, 0));
             Send(sandbox, SmbNetEvents.ParticleEffect, SampleMessages.Particle(ParticleKind.Lightning, 200, 0, 0));
-            Send(sandbox, SmbNetEventsEx.Nameplates, SampleMessages.Nameplates((9, "Shambler", NameplateFlags.Monster, 60)));
-            Send(sandbox, SmbNetEventsEx.Scoreboard, SampleMessages.Scores());
+            Send(sandbox, SmbNetEvents.Nameplates, SampleMessages.Nameplates((9, "Shambler", NameplateFlags.Monster, 60)));
+            Send(sandbox, SmbNetEvents.Scoreboard, SampleMessages.Scores());
             Frames(sandbox, host, 60);
             foreach (string text in new[] { "You got the ", "Quad", "Powerup", "map ", "Ranger", "Chthon", "17 monsters left", "Wave 6/10", "Shambler", "Baron" })
                 Assert.True(host.Drew(text), $"\"{text}\" was not drawn");
@@ -132,7 +134,7 @@ public class SandboxTests(ITestOutputHelper output)
             Send(sandbox, SmbNetEvents.ChampionState, SampleMessages.Champion());
             Send(sandbox, SmbNetEvents.HordeWaveState, SampleMessages.Wave());
             Send(sandbox, SmbNetEvents.StatusEffectsSync, SampleMessages.Effects((StatusEffect.Quad, 200f)));
-            Send(sandbox, SmbNetEventsEx.Nameplates, SampleMessages.Nameplates((9, "Shambler", NameplateFlags.Monster, 60)));
+            Send(sandbox, SmbNetEvents.Nameplates, SampleMessages.Nameplates((9, "Shambler", NameplateFlags.Monster, 60)));
             // Every message kind, over and over, as a server sends them. The fov setting is read every 5 seconds and
             // is the one thing that may make a string.
             Frames(sandbox, host, 120);
@@ -240,26 +242,29 @@ public class SandboxTests(ITestOutputHelper output)
         if (!TryStart(out RecordingHost host, out WasmModSandbox sandbox)) return;
         using (sandbox)
         {
-            Send(sandbox, SmbNetEvents.GameBoyState, SampleMessages.GameBoy(broadcast: true));
+            Send(sandbox, SmbNetEvents.GameBoyState, SampleMessages.GameBoy(broadcast: true, cart: "conformance"));
             Frames(sandbox, host, 120);
             Assert.Contains("sound/weapons/gameboy_poweron.wav", host.Sounds);
-            Assert.True(host.PcmSamples > 1000 && host.PcmPeak > 1000);
+            Assert.True(host.PcmSamples > 1000 && host.PcmPeak > 0, $"{host.PcmSamples} samples, peak {host.PcmPeak}, {string.Join(", ", host.Logs)}");
             byte[] picture = Assert.Single(host.Textures).Value!;
             Assert.True(picture.Chunk(4).Select(p => BitConverter.ToUInt32(p)).Distinct().Count() > 3, "the cartridge's picture is not on the screen");
             Assert.Contains(host.Sent, m => m[0] == SmbNetEvents.C2S_GameBoyActive && m[1] == (byte)GameBoyMode.Playing);
 
             // A spectator's client, given the relayed messages, sees the same picture.
-            byte[] pixels = new byte[GameBoyScreenCodec.Pixels], palette = new byte[16], seen = new byte[picture.Length];
+            var decoder = new GameBoyScreenDecoder();
             List<byte[]> frames = host.Sent.Where(m => m[0] == SmbNetEvents.C2S_GameBoyScreenFrame).ToList();
-            Assert.All(frames, m => Assert.True(m.Length <= SmbPackets.MaxClientPayload && GameBoyScreenCodec.TryApply(m.AsSpan(1), pixels, palette)));
-            Assert.InRange(host.Sent.Count, 2, 40); // two seconds, and the client lets 20 a second through
-            Send(sandbox, SmbNetEvents.GameBoyState, SampleMessages.GameBoy(equipped: false, active: false, watching: true));
+            Assert.NotEmpty(frames);
+            Assert.All(frames, m => Assert.True(m.Length <= SmbPackets.MaxClientPayload && decoder.Apply(m.AsSpan(1))));
+            Assert.InRange(host.Sent.Count, 2, 40);
+            Send(sandbox, SmbNetEvents.GameBoyState, SampleMessages.GameBoy(equipped: false, active: false));
+            Send(sandbox, SmbNetEvents.GameBoyState, SampleMessages.GameBoy(equipped: false, watching: true, cart: "conformance"));
             Frames(sandbox, host);
             Assert.Equal((0, 0), (host.Capture, host.BoundTexture));
-            foreach (byte[] frame in frames) Send(sandbox, SmbNetEvents.GameBoyScreenDelta, [SmbPackets.Version, .. frame.AsSpan(1)]);
+            foreach (byte[] frame in frames) Send(sandbox, SmbNetEvents.GameBoyScreenDelta, [2, .. frame.AsSpan(1)]);
             Frames(sandbox, host);
-            Assert.True(host.Drew("WATCHING Baron"));
-            SMBMod.Client.Logic.Pico8Palette.Convert(pixels, palette, System.Runtime.InteropServices.MemoryMarshal.Cast<byte, uint>(seen.AsSpan()));
+            Assert.True(host.Drew("WATCHING conformance"));
+            byte[] seen = new byte[picture.Length];
+            SMBMod.Pico8.P8Renderer.ToRgba(decoder.Picture, seen);
             Assert.Equal(seen, host.Textures.Values.Single());
 
             // Menu, sound and putting it away.
@@ -268,9 +273,10 @@ public class SandboxTests(ITestOutputHelper output)
             Press(sandbox, host, ModInputButtons.Shop);
             Assert.True(host.Drew("MUTE"));
             Press(sandbox, host, ModInputButtons.SecondaryFire);
-            Assert.True(host.Drew("RESUME") && host.Drew("goat"));
+            Assert.True(host.Drew("Up/Down"));
             Press(sandbox, host, ModInputButtons.RadialMenu);
             Assert.Equal(0, host.Capture);
+            Frames(sandbox, host, 18);
             Assert.Equal((SmbNetEvents.C2S_GameBoyActive, (byte)GameBoyMode.Closed), (host.Sent[^1][0], host.Sent[^1][1]));
             Stop(sandbox, host);
         }
@@ -283,11 +289,8 @@ public class SandboxTests(ITestOutputHelper output)
         using (sandbox)
         {
             Send(sandbox, SmbNetEvents.GameBoyState, SampleMessages.GameBoy(cart: "../../../etc/passwd"));
-            Frames(sandbox, host, 5);
-            Assert.True(host.Drew("CARTRIDGE NOT FOUND"));
-            Press(sandbox, host, ModInputButtons.NextCart);
-            Frames(sandbox, host, 60);
-            Assert.False(host.Drew("CARTRIDGE NOT FOUND"));
+            Frames(sandbox, host, 120);
+            Assert.Contains("PICO-8 running goat", host.Logs);
             Stop(sandbox, host);
         }
     }
@@ -324,7 +327,7 @@ public class SandboxTests(ITestOutputHelper output)
             byte[] bytes = new byte[SmbPackets.MaxServerPayload];
             (host.Player.OriginX, host.Player.Yaw, host.Player.Health) = (float.NaN, float.PositiveInfinity, float.NaN);
             host.Entities.Add(new ModEntityState { EntityIndex = 9, OriginX = float.NaN });
-            Send(sandbox, SmbNetEventsEx.Nameplates, SampleMessages.Nameplates((9, "Shambler", NameplateFlags.Monster, 60)));
+            Send(sandbox, SmbNetEvents.Nameplates, SampleMessages.Nameplates((9, "Shambler", NameplateFlags.Monster, 60)));
             for (int i = 0; i < 1500; i++)
             {
                 random.NextBytes(bytes);

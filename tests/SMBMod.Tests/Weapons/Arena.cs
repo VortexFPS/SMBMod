@@ -27,6 +27,7 @@ public sealed class Arena : IDisposable
 {
     public const float Half = 1024f;
     private readonly ServerServices _services;
+    private readonly Func<Entity, bool>? _autoswitch = ItemPickupRules.AutoswitchProvider;
     private int _nextId;
 
     public Arena(float wallX = Half)
@@ -43,6 +44,7 @@ public sealed class Arena : IDisposable
         Loop = new SimulationLoop(engine, world);
         _services = new ServerServices(engine);
         GameInit.Boot(_services);
+        ItemPickupRules.AutoswitchProvider = null; // no replicated client preferences in this fixture
         GameRegistries.RegisterModAssembly(typeof(QuakeWeaponRegistry).Assembly);
         SmbRules.Reset();
         QuakeProjectileManager.Reset();
@@ -60,6 +62,8 @@ public sealed class Arena : IDisposable
 
     public void Dispose()
     {
+        ItemPickupRules.AutoswitchProvider = _autoswitch;
+        GameRegistries.UnregisterModAssembly(typeof(QuakeWeaponRegistry).Assembly);
         QuakeDamageRules.Uninstall();
         QuakeProjectileManager.Reset();
         QuakeShopkeeper.Reset();

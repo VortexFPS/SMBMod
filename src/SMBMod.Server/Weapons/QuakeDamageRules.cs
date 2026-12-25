@@ -40,14 +40,19 @@ public static class QuakeDamageRules
     private static TraceService? _trace;
     private static bool _hostMissileRule;
 
-    public static void Install()
+    private static bool _useCoreRules;
+
+    internal static bool Handles(string? type) => !_useCoreRules || Qc.WeaponOf(type) != QuakeWeaponId.None
+        || type is Prefix + "burning" or Prefix + "poisoned" or Prefix + "withering";
+
+    public static void Install(bool useCoreRules = false)
     {
         if (Installed) return;
+        _useCoreRules = useCoreRules;
         MutatorHooks.DamageCalculate.Add(Calculate);
         GameHooks.PlayerDamageSplitHealthArmor.Add(Split);
         ResourceHooks.GetResourceLimit.Add(Limit);
-        // Quake's rule: missiles are 15 units fatter against monsters, exact against everything else. The host's default
-        // also lets a fast missile pass through a target when a tick ends less than 15 units in front of it.
+        // Quake expands missiles against monsters only.
         _trace = Api.Trace as TraceService;
         if (_trace is not null)
         {
@@ -65,7 +70,7 @@ public static class QuakeDamageRules
         ResourceHooks.GetResourceLimit.Remove(Limit);
         if (_trace is not null) _trace.MissileGrowsOnlyAgainstMonsters = _hostMissileRule;
         _trace = null;
-        Installed = false;
+        Installed = _useCoreRules = false;
         Modify = null;
         Killed = null;
     }
@@ -84,6 +89,7 @@ public static class QuakeDamageRules
     {
         Entity target = args.Target;
         SmbState t = target.Smb();
+        if (!Handles(args.DeathType)) return false;
         float before = args.Damage, damage = before;
         string type = args.DeathType;
         QuakeWeaponId weapon = Qc.WeaponOf(type);
@@ -173,6 +179,7 @@ public static class QuakeDamageRules
     {
         Entity target = args.Target;
         SmbState t = target.Smb();
+        if (!Handles(args.FragDeathType)) return false;
         string type = args.FragDeathType ?? "";
         float damage = args.FragDamage, armor = target.GetResource(ResourceType.Armor);
         float strength = armor > 0f ? QuakeItems.ArmorStrength(t.Armor) : 0f;

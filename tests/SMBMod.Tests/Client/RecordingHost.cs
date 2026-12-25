@@ -11,7 +11,7 @@ public readonly record struct DrawCall(string Op, int Id, float A, float B, floa
 /// The client's side of the sandbox, without a client: a world set by the test, the repository's Game Boy pack as
 /// the mod's data, and a record of everything the mod asked for.
 /// </summary>
-public sealed class RecordingHost(string assets) : IModHost
+public sealed class RecordingHost(string assets, ModPackScope? scope = null) : IModHost
 {
     public readonly List<string> Logs = new();
     public readonly List<DrawCall> Draws = new();
@@ -84,6 +84,7 @@ public sealed class RecordingHost(string assets) : IModHost
 
     public int ReadModData(string path, Span<byte> destination)
     {
+        if (scope != null) return scope.TryReadInto(path, destination, out int length) ? length : -1;
         string file = Path.Combine(assets, path);
         if (!File.Exists(file)) return -1;
         byte[] bytes = File.ReadAllBytes(file);
@@ -93,6 +94,7 @@ public sealed class RecordingHost(string assets) : IModHost
 
     public int ListModData(string prefix, Span<byte> destination)
     {
+        if (scope != null) return ModPackScope.CopyListing(scope.ListFiles(prefix), destination);
         IEnumerable<string> files = Directory.EnumerateFiles(assets, "*", SearchOption.AllDirectories)
             .Select(f => Path.GetRelativePath(assets, f).Replace('\\', '/')).Where(f => f.StartsWith(prefix, StringComparison.Ordinal));
         byte[] bytes = Encoding.UTF8.GetBytes(string.Join('\n', files));

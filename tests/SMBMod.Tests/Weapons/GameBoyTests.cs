@@ -1,6 +1,7 @@
 using System.Text;
 using SMBMod.Server.Weapons;
 using SMBMod.Shared;
+using SMBMod.Shared.GameBoy;
 using SMBMod.Shared.Catalogs;
 using VortexArena.Common.Framework;
 using VortexArena.Common.Gameplay;
@@ -32,7 +33,6 @@ internal sealed class RecordingChannel : IServerModChannel
 [Collection("Quake arsenal")]
 public sealed class GameBoyTests : IDisposable
 {
-    private const byte Equipped = 1, Active = 2, Watching = 4, Broadcast = 8;
     private readonly Arena _arena = new();
     private readonly RecordingChannel _channel = new();
     private readonly GameBoyServerSync _sync;
@@ -52,8 +52,11 @@ public sealed class GameBoyTests : IDisposable
 
     private static byte[] Text(byte opcode, string text, params byte[] before)
     {
-        byte[] bytes = Encoding.UTF8.GetBytes(text);
-        return [opcode, .. before, (byte)bytes.Length, (byte)(bytes.Length >> 8), .. bytes];
+        byte[] buffer = new byte[128];
+        int length = opcode == SmbNetEvents.C2S_GameBoyActive
+            ? GameBoyProtocol.WriteActive(buffer, new((GameBoyMode)before[0], 1, 0, text))
+            : GameBoyProtocol.WriteLaunchCart(buffer, 1, text);
+        return buffer[..length];
     }
 
     private void Playing(string cart = "Tetris") => Assert.True(_sync.HandlePacket(_holder, Text(SmbNetEvents.C2S_GameBoyActive, cart, 1)));
@@ -98,12 +101,13 @@ public sealed class GameBoyTests : IDisposable
         _arena.Run(0.1f);
         _sync.Tick();
         byte[] own = _channel.To(_holder, SmbNetEvents.GameBoyState)[^1], seen = _channel.To(_viewer, SmbNetEvents.GameBoyState)[^1];
-        Assert.Equal(Equipped | Active, own[1]);
-        Assert.Equal(Equipped | Active | Watching | Broadcast, seen[1]);
-        Assert.Equal([0x11, 0x22], seen[2..4]);
-        Assert.Equal(6, seen[4] | seen[5] << 8);
-        Assert.Equal("Tetris", Encoding.UTF8.GetString(seen, 6, 6));
-        Assert.Equal(_holder.NetName, Encoding.UTF8.GetString(seen, 14, seen[12] | seen[13] << 8));
+        Assert.True(GameBoyProtocol.TryReadState(own, out _, out var mine, out _));
+        Assert.True(GameBoyProtocol.TryReadState(seen, out var slot, out var other, out var buttons));
+        Assert.Equal((byte)_holder.PlayerId, slot);
+        Assert.Equal(GameBoyFlags.Equipped | GameBoyFlags.Watched, mine.Flags);
+        Assert.Equal(GameBoyFlags.Equipped | GameBoyFlags.Watching, other.Flags);
+        Assert.Equal(new GameBoyButtons(0x11, 0x22), buttons);
+        Assert.Equal("Tetris", other.Cart);
     }
 
     [Fact]
@@ -121,14 +125,17 @@ public sealed class GameBoyTests : IDisposable
     [Fact]
     public void FramesGoOnlyToSpectatorsAndAreLimited()
     {
-        _sync.HandlePacket(_holder, [SmbNetEvents.C2S_GameBoyScreenFrame, 1, 2, 3]);
-        Assert.Empty(_channel.Sent); // the screen is not up
+        byte[] frame = [SmbNetEvents.C2S_GameBoyScreenFrame, 1, 0, 1, 0];
+        _sync.HandlePacket(_holder, frame);
+        Assert.Empty(_channel.Sent);
         Playing();
-        for (int i = 0; i < 5; i++) _sync.HandlePacket(_holder, [SmbNetEvents.C2S_GameBoyScreenFrame, 1, 2, 3]);
-        Assert.Equal([1, 1, 2, 3], Assert.Single(_channel.To(_viewer, SmbNetEvents.GameBoyScreenDelta)));
+        _sync.HandlePacket(_holder, frame);
+        frame[2]++;
+        for (int i = 0; i < 5; i++) _sync.HandlePacket(_holder, frame);
+        Assert.Equal([(byte)_holder.PlayerId, 1, 0, 1, 0], Assert.Single(_channel.To(_viewer, SmbNetEvents.GameBoyScreenDelta)));
         Assert.Empty(_channel.To(_holder, SmbNetEvents.GameBoyScreenDelta));
         _arena.Run(0.1f);
-        _sync.HandlePacket(_holder, [SmbNetEvents.C2S_GameBoyScreenFrame, 4]);
+        _sync.HandlePacket(_holder, frame);
         Assert.Equal(2, _channel.To(_viewer, SmbNetEvents.GameBoyScreenDelta).Count);
     }
 
@@ -158,7 +165,8 @@ public sealed class GameBoyTests : IDisposable
         _channel.Sent.Clear();
         _sync.Tick();
         byte[] last = Assert.Single(_channel.To(_viewer, SmbNetEvents.GameBoyState));
-        Assert.Equal(0, last[1] & (Watching | Broadcast | Active));
+        Assert.True(GameBoyProtocol.TryReadState(last, out _, out var status, out _));
+        Assert.Equal(GameBoyMode.Closed, status.Mode);
     }
 
     [Fact]
@@ -166,7 +174,7 @@ public sealed class GameBoyTests : IDisposable
     {
         Assert.True(_sync.HandlePacket(_holder, [SmbNetEvents.C2S_GameBoyActive]));
         Assert.True(_sync.HandlePacket(_holder, [SmbNetEvents.C2S_GameBoyActive, 1, 200, 0, 65]));
-        Assert.True(_sync.HandlePacket(_holder, Text(SmbNetEvents.C2S_GameBoyLaunchCart, new string('x', 65))));
+        Assert.True(_sync.HandlePacket(_holder, [SmbNetEvents.C2S_GameBoyLaunchCart, 1, 97, .. new byte[97]]));
         Assert.True(_sync.HandlePacket(_holder, [SmbNetEvents.C2S_GameBoyButtonSync, 1]));
         Assert.False(GameBoy.Of(_holder).Active);
         Assert.Equal("", GameBoy.Of(_holder).Cart);

@@ -6,7 +6,7 @@ namespace SMBMod.Client.Ui;
 
 /// <summary>
 /// Names and health bars over players and monsters. The server says who gets one
-/// (<see cref="SmbNetEventsEx.Nameplates"/>), so it also decides what must stay secret; the position comes
+/// (<see cref="SmbNetEvents.Nameplates"/>), so it also decides what must stay secret; the position comes
 /// from the client's own list of entities.
 /// </summary>
 internal sealed class QuakeShownames

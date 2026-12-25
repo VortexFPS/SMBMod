@@ -23,6 +23,11 @@ public enum GameBoyFlags : byte
     Watched = 2,
     /// <summary>From the server to the player: put the Game Boy away (death, another weapon, intermission).</summary>
     PutAway = 4,
+    // Server-only flags. The host does not expose a local player slot to the guest.
+    Equipped = 8,
+    Watching = 16,
+    Spectator = 32,
+    HasTarget = 64,
 }
 
 /// <summary>What a spectator should hear.</summary>
@@ -235,6 +240,7 @@ public static class GameBoyProtocol
         ReadOnlySpan<byte> bytes = source[1..];
         // Names are shown on screen and used to look up files: control characters have no place in them.
         foreach (byte b in bytes) if (b < 32 || b == 127) return false;
+        if (!System.Text.Unicode.Utf8.IsValid(bytes)) return false;
         name = Encoding.UTF8.GetString(bytes);
         return true;
     }

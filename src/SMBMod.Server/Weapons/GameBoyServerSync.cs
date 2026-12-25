@@ -1,5 +1,4 @@
-using System.Buffers.Binary;
-using System.Text;
+using SMBMod.Shared.GameBoy;
 using SMBMod.Shared;
 using SMBMod.Shared.Catalogs;
 using VortexArena.Common.Framework;
@@ -11,20 +10,14 @@ namespace SMBMod.Server.Weapons;
 
 /// <summary>
 /// The server half of the Game Boy (sv_pico8.qc): console commands, and passing the holder's cartridge name, buttons and
-/// screen on to whoever spectates them. The game itself runs on the holder's machine; the server never looks at a frame.
+/// screen on to whoever spectates them. The game itself runs on the holder's machine; the server validates chunks and caches a picture for new viewers.
 /// </summary>
 public sealed class GameBoyServerSync(IServerModChannel channel, Func<Player, int> peerOf, Func<IEnumerable<Player>> players)
 {
-    public const byte Version = 1;
-    public const int MaxCartBytes = 64, MaxNameBytes = 48;
-    /// <summary>Palette and 256 tiles of 34 bytes: the largest honest frame.</summary>
-    public const int MaxFrameBytes = 16 + 256 * 34;
     /// <summary>At most 15 frames a second for each holder, whatever their client sends.</summary>
     public const float FrameInterval = 1f / 15f;
     /// <summary>Button changes go out at once but no faster than this.</summary>
     public const float StateInterval = 0.05f;
-
-    public const byte FlagEquipped = 1, FlagActive = 2, FlagWatching = 4, FlagBroadcast = 8;
 
     /// <summary>The commands of sv_pico8.qc.</summary>
     public static readonly string[] Commands = ["gameboy", "gameboy_lower", "gameboy_spec_next", "gameboy_spec_free"];
@@ -35,29 +28,51 @@ public sealed class GameBoyServerSync(IServerModChannel channel, Func<Player, in
     public bool HandlePacket(Player sender, ReadOnlySpan<byte> payload)
     {
         if (payload.IsEmpty) return false;
-        ReadOnlySpan<byte> body = payload[1..];
         GameBoyState s = GameBoy.Of(sender);
         switch (payload[0])
         {
             case SmbNetEvents.C2S_GameBoyActive:
-                if (body.IsEmpty || !TryReadText(body[1..], MaxCartBytes, out string cart)) return true;
-                if (body[0] == 0) GameBoy.ForceLower(sender);
+                if (!GameBoyProtocol.TryReadActive(payload, out var status)) return true;
+                if (status.Mode == GameBoyMode.Closed) GameBoy.ForceLower(sender);
                 else if (CanPlay(sender) && !s.Active && Qc.Time >= s.RaiseCooldown) GameBoy.Raise(sender);
-                string running = body[0] == 1 && s.Active ? cart : "";
-                if (running != s.Cart) { s.Cart = running; s.Changed = true; }
-                return true;
-            case SmbNetEvents.C2S_GameBoyLaunchCart:
-                // The cartridge in the slot; the throw itself comes from the attack button.
-                if (CanPlay(sender) && TryReadText(body, MaxCartBytes, out string slot) && slot != s.Cart) { s.Cart = slot; s.Changed = true; }
-                return true;
-            case SmbNetEvents.C2S_GameBoyButtonSync:
-                if (body.Length < 2 || !s.Active || s.Buttons1 == body[0] && s.Buttons2 == body[1]) return true;
-                s.Buttons1 = body[0];
-                s.Buttons2 = body[1];
+                if (!s.Active && status.Mode != GameBoyMode.Closed) { s.Changed = true; return true; }
+                if (s.Session != status.Session || s.Cart != status.Cart) s.Relay = null;
+                s.Session = status.Session;
+                s.Cart = status.Cart;
+                s.Menu = status.Mode == GameBoyMode.Menu;
+                s.Muted = (status.Flags & GameBoyFlags.Muted) != 0;
                 s.Changed = true;
                 return true;
+            case SmbNetEvents.C2S_GameBoyLaunchCart:
+                if (s.Active || sender.IsObserver || !GameBoy.Holding(sender) || !Qc.IsAlive(sender)
+                    || !GameBoyProtocol.TryReadLaunchCart(payload, out byte shot, out string cart)
+                    || s.LastShot == shot) return true;
+                s.LastShot = shot;
+                s.Changed |= cart != s.Cart;
+                s.Cart = cart;
+                // The host attack button drives the projectile and enforces the refire timer.
+                // Replaying a packet must never fire a second shot.
+                return true;
+            case SmbNetEvents.C2S_GameBoyButtonSync:
+                Span<GameBoyAudioCue> cues = stackalloc GameBoyAudioCue[GameBoyProtocol.MaxCues];
+                if (!s.Active || !GameBoyProtocol.TryReadButtonSync(payload, out var buttons, cues, out int count)) return true;
+                s.Changed |= s.Buttons1 != buttons.Player1 || s.Buttons2 != buttons.Player2;
+                (s.Buttons1, s.Buttons2) = (buttons.Player1, buttons.Player2);
+                if (count > 0)
+                {
+                    Span<byte> hint = stackalloc byte[1 + GameBoyProtocol.MaxCues * GameBoyAudioCue.Size];
+                    int length = GameBoyProtocol.WriteAudioHint(hint, (byte)sender.PlayerId, cues[..count]);
+                    Relay(sender, SmbNetEvents.GameBoyAudioHint, hint[..length]);
+                }
+                return true;
             case SmbNetEvents.C2S_GameBoyScreenFrame:
-                RelayFrame(sender, s, body);
+                if (!s.Active || payload.Length > GameBoyProtocol.MaxToServer || Qc.Time < s.NextFrame
+                    || !GameBoyProtocol.TryReadScreenFrame(payload, out var chunk) || chunk[0] != s.Session) return true;
+                if (!(s.Relay ??= new()).Accept(chunk)) return true;
+                s.NextFrame = Qc.Time + FrameInterval;
+                Span<byte> frame = stackalloc byte[payload.Length];
+                GameBoyProtocol.WriteScreenDelta(frame, (byte)sender.PlayerId, chunk);
+                Relay(sender, SmbNetEvents.GameBoyScreenDelta, frame);
                 return true;
             default:
                 return false;
@@ -66,104 +81,70 @@ public sealed class GameBoyServerSync(IServerModChannel channel, Func<Player, in
 
     private static bool CanPlay(Player player) => player.IsObserver || Qc.IsAlive(player) && GameBoy.Holding(player);
 
-    private void RelayFrame(Player holder, GameBoyState s, ReadOnlySpan<byte> body)
+    private void Relay(Player holder, int id, ReadOnlySpan<byte> message)
     {
-        if (!s.Active || body.Length is 0 or > MaxFrameBytes || Qc.Time < s.NextFrame) return;
-        s.NextFrame = Qc.Time + FrameInterval;
-        byte[]? message = null;
         foreach (Player viewer in players())
-        {
-            if (WatchedBy(viewer) != holder) continue;
-            if (message is null)
-            {
-                message = new byte[body.Length + 1];
-                message[0] = Version;
-                body.CopyTo(message.AsSpan(1));
-            }
-            channel.SendToClient(peerOf(viewer), SmbNetEvents.GameBoyScreenDelta, message);
-        }
+            if (WatchedBy(viewer) == holder) channel.SendToClient(peerOf(viewer), id, message);
     }
-
-    // ---- to clients ---------------------------------------------------------------------------------------------------
 
     private static Player? WatchedBy(Player viewer) => viewer.IsObserver && viewer.Spectatee is { IsFreed: false } target && target != viewer ? target : null;
 
-    /// <summary>Once a server tick: lowers consoles that cannot be up and sends what changed.</summary>
+    private readonly HashSet<Player> _targets = [];
+
     public void Tick(bool intermission = false)
     {
         Player[] all = [.. players()];
-        foreach (Player player in all)
-        {
-            GameBoyState s = GameBoy.Of(player);
-            if (s.Active && (intermission || !CanPlay(player))) GameBoy.ForceLower(player);
-        }
-        var sent = new List<GameBoyState>();
+        _targets.Clear();
+        foreach (Player viewer in all)
+            if (WatchedBy(viewer) is { } target) _targets.Add(target);
         foreach (Player holder in all)
         {
             GameBoyState s = GameBoy.Of(holder);
+            if (s.Active && (intermission || !CanPlay(holder))) GameBoy.ForceLower(holder);
+            bool watched = _targets.Contains(holder);
+            s.Changed |= s.Watched != watched;
+            s.Watched = watched;
             if (!s.Changed || Qc.Time < s.NextState) continue;
             s.NextState = Qc.Time + StateInterval;
-            sent.Add(s);
+            s.Changed = false;
             channel.SendToClient(peerOf(holder), SmbNetEvents.GameBoyState, Encode(holder, false));
+            if (!watched) continue;
             foreach (Player viewer in all)
-                if (WatchedBy(viewer) == holder) SendWatching(viewer, holder);
+                if (WatchedBy(viewer) == holder && GameBoy.Of(viewer).Watching == holder)
+                    channel.SendToClient(peerOf(viewer), SmbNetEvents.GameBoyState, Encode(holder, true));
         }
-        foreach (GameBoyState s in sent) s.Changed = false;
         foreach (Player viewer in all)
         {
-            // A spectator who has just changed cameras needs the new holder's state, or to be told there is none.
             GameBoyState s = GameBoy.Of(viewer);
             Player? target = WatchedBy(viewer);
             if (s.Watching == target) continue;
             s.Watching = target;
-            if (target is not null) SendWatching(viewer, target);
-            else channel.SendToClient(peerOf(viewer), SmbNetEvents.GameBoyState, Encode(viewer, false));
+            if (target is null)
+            {
+                channel.SendToClient(peerOf(viewer), SmbNetEvents.GameBoyState, Encode(viewer, false));
+                continue;
+            }
+            channel.SendToClient(peerOf(viewer), SmbNetEvents.GameBoyState, Encode(target, true));
+            if (GameBoy.Of(target).Relay is { } relay)
+                foreach (var chunk in relay.Snapshot((byte)target.PlayerId))
+                    channel.SendToClient(peerOf(viewer), SmbNetEvents.GameBoyScreenDelta, chunk);
         }
     }
 
-    private void SendWatching(Player viewer, Player holder)
-        => channel.SendToClient(peerOf(viewer), SmbNetEvents.GameBoyState, Encode(holder, true));
-
-    /// <summary>
-    /// Version, flags, both pads' buttons, cartridge name, owner's name. Lengths are 16 bit, little endian.
-    /// </summary>
     public static byte[] Encode(Player holder, bool watching)
     {
         GameBoyState s = GameBoy.Of(holder);
-        byte flags = 0;
-        if (GameBoy.Holding(holder)) flags |= FlagEquipped;
-        if (s.Active) flags |= FlagActive;
-        if (watching) flags |= FlagWatching;
-        if (watching && s.Active) flags |= FlagBroadcast;
-        byte[] cart = Cut(s.Cart, MaxCartBytes), name = Cut(holder.NetName ?? "", MaxNameBytes);
-        byte[] message = new byte[4 + 2 + cart.Length + 2 + name.Length];
-        message[0] = Version;
-        message[1] = flags;
-        message[2] = s.Buttons1;
-        message[3] = s.Buttons2;
-        BinaryPrimitives.WriteUInt16LittleEndian(message.AsSpan(4), (ushort)cart.Length);
-        cart.CopyTo(message, 6);
-        BinaryPrimitives.WriteUInt16LittleEndian(message.AsSpan(6 + cart.Length), (ushort)name.Length);
-        name.CopyTo(message, 8 + cart.Length);
-        return message;
-    }
-
-    /// <summary>UTF-8, cut between characters.</summary>
-    private static byte[] Cut(string text, int most)
-    {
-        while (Encoding.UTF8.GetByteCount(text) > most) text = text[..^(char.IsLowSurrogate(text[^1]) && text.Length > 1 ? 2 : 1)];
-        return Encoding.UTF8.GetBytes(text);
-    }
-
-    private static bool TryReadText(ReadOnlySpan<byte> from, int most, out string text)
-    {
-        text = "";
-        if (from.Length < 2) return false;
-        int length = BinaryPrimitives.ReadUInt16LittleEndian(from);
-        if (length > most || from.Length < 2 + length) return false;
-        // Other players see this name.
-        text = new string([.. Encoding.UTF8.GetString(from.Slice(2, length)).Where(static ch => !char.IsControl(ch))]);
-        return true;
+        GameBoyFlags flags = watching ? GameBoyFlags.Watching : GameBoyFlags.None;
+        if (s.Muted) flags |= GameBoyFlags.Muted;
+        if (holder.IsObserver) flags |= GameBoyFlags.Spectator;
+        if (WatchedBy(holder) != null) flags |= GameBoyFlags.HasTarget;
+        if (GameBoy.Holding(holder) || holder.IsObserver && s.Active) flags |= GameBoyFlags.Equipped;
+        if (!s.Active) flags |= GameBoyFlags.PutAway;
+        if (s.Active && s.Watched && !watching) flags |= GameBoyFlags.Watched;
+        var mode = !s.Active ? GameBoyMode.Closed : s.Menu ? GameBoyMode.Menu : GameBoyMode.Playing;
+        Span<byte> buffer = stackalloc byte[7 + GameBoyProtocol.MaxCartName];
+        int length = GameBoyProtocol.WriteState(buffer, (byte)holder.PlayerId, new(mode, s.Session, flags, s.Cart), new(s.Buttons1, s.Buttons2));
+        return buffer[..length].ToArray();
     }
 
     // ---- commands -----------------------------------------------------------------------------------------------------

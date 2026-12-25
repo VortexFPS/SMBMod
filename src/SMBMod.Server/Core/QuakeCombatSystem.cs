@@ -52,7 +52,7 @@ public sealed class QuakeCombatSystem(QuakeGame game)
     /// <summary>Changes a hit before armor: the host calls this for every hit on anything.</summary>
     public bool OnDamageCalculate(ref MutatorHooks.DamageCalculateArgs args)
     {
-        if (!Enabled || args.Damage <= 0f)
+        if (!Enabled || args.Damage <= 0f || Weapons.QuakeDamageRules.Handles(args.DeathType))
             return false;
 
         Entity target = args.Target;
@@ -98,7 +98,7 @@ public sealed class QuakeCombatSystem(QuakeGame game)
     /// <summary>Divides a hit on a player between health and armor by the kind of armor they wear.</summary>
     public bool OnDamageSplit(ref GameHooks.PlayerDamageArgs args)
     {
-        if (!Enabled || !QuakeGame.IsPlayer(args.Target) || args.DamageTake + args.DamageSave <= 0f)
+        if (!Enabled || Weapons.QuakeDamageRules.Handles(args.FragDeathType) || !QuakeGame.IsPlayer(args.Target) || args.DamageTake + args.DamageSave <= 0f)
             return false;
 
         QuakePlayerState state = game.Players.Of(args.Target);
@@ -328,6 +328,7 @@ public sealed class QuakeCombatSystem(QuakeGame game)
             state.NextHealthTick = now + 1f;
             float maximum = game.Mode == QuakeGameMode.JumpsDoneWell ? state.JumpRun.MaxHealth
                 : player.MaxHealth > 0f ? player.MaxHealth : BaseHealth;
+            if (StatusEffects.StatusEffectManager.IsActive(player, Shared.Catalogs.QuakeStatusEffectId.TacoPower)) maximum *= 2;
             if (player.Health > maximum)
                 player.Health = MathF.Max(maximum, player.Health - 1f);
             else if (QuakeCvars.Regeneration.Bool && player.Health < maximum && game.Mode != QuakeGameMode.JumpsDoneWell
@@ -335,12 +336,6 @@ public sealed class QuakeCombatSystem(QuakeGame game)
                 player.Health = MathF.Min(maximum, player.Health + 1f);
             if (player.Health <= maximum)
                 state.Items &= ~QuakeItems.SuperHealth;
-        }
-
-        if (now >= state.NextManaTick)
-        {
-            state.NextManaTick = now + 1f;
-            state.Mana = Math.Min(100, state.Mana + (state.Passives.HasFlag(QuakePassives.Arcana) ? 6 : 3));
         }
 
         if (state.ArmorType == QuakeArmorType.Tech && now >= state.NextArmorTick && now > state.LastDamageTime + TechArmorPause)

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Numerics;
 using SMBMod.Server.Triggers;
+using SMBMod.Server.Weapons;
 using SMBMod.Shared;
 using VortexArena.Common.Framework;
 using VortexArena.Common.Gameplay;
@@ -48,6 +49,8 @@ public sealed class SmbQuakeMod : IVortexServerMod
 
     public string Author => "SMB Quake Mod contributors";
 
+    public QuakeArsenalModule Arsenal { get; } = new() { ChangeMovement = false, UseCoreRules = true };
+
     public QuakeGame Game { get; }
 
     public QuakeTriggerWorld World { get; }
@@ -71,6 +74,8 @@ public sealed class SmbQuakeMod : IVortexServerMod
         World.CarriedRunes = LoadRunes(context.ModDirectory);
 
         QuakeTriggerRegistry.RegisterAll(context, World);
+        SmbRules.Reset();
+        Arsenal.Install(context);
         AddHooks(context);
         context.RegisterClientCommand("smb_status", ShowStatus, "smb_status: secrets, monsters and rules of this map");
         context.RegisterClientCommand("smb_restart_run", RestartRun, "smb_restart_run: start a slide or JumpsDoneWell run again");
@@ -84,7 +89,7 @@ public sealed class SmbQuakeMod : IVortexServerMod
 
     public void OnMapStart(string mapName)
     {
-        Game.MapName = mapName;
+        SmbRules.MapName = Game.MapName = mapName;
         _mapStart = QuakeGame.Now;
         _physics.UpdateHostSettings();
         WatchForRestart();
@@ -141,10 +146,9 @@ public sealed class SmbQuakeMod : IVortexServerMod
     public void OnClientMessage(int peerId, ReadOnlySpan<byte> payload)
     {
         // Anybody can send anything: an unknown message or sender is no error of the server.
-        if (payload.IsEmpty || !_messages.TryGetValue(payload[0], out SmbMessageHandler? handler))
-            return;
-        if (_context?.PlayerOf(peerId) is { } player)
-            handler(player, payload[1..]);
+        if (payload.IsEmpty || _context?.PlayerOf(peerId) is not { } player) return;
+        if (_messages.TryGetValue(payload[0], out var handler)) handler(player, payload[1..]);
+        else Arsenal.HandlePacket(player, payload);
     }
 
     public void OnUnload()
@@ -153,6 +157,8 @@ public sealed class SmbQuakeMod : IVortexServerMod
             Guard(module, module.OnUnload);
         foreach (QuakePlayerState state in Game.Players.All)
             QuakeGrapple.Release(state);
+        Arsenal.Uninstall();
+        SmbRules.Reset();
         _physics.RestoreHostSettings();
         World.Clear();
         Game.Players.Clear();
@@ -180,6 +186,22 @@ public sealed class SmbQuakeMod : IVortexServerMod
 
     private void AddHooks(IServerModContext context)
     {
+        context.AddHook(GameHooks.MapWorldspawn, (ref GameHooks.MapWorldspawnArgs args) =>
+        {
+            string title = args.Fields.TryGetValue("message", out var text) ? text : "";
+            Game.MapTitle = title[..Math.Min(title.Length, 96)];
+            Game.MapWorldType = args.Fields.TryGetValue("worldtype", out var value)
+                && int.TryParse(value, out int type) && type is >= 0 and <= 6
+                ? (QuakeWorldType)type : QuakeWorldType.Medieval;
+            SmbRules.WorldType = (int)Game.WorldType;
+            SmbRules.Coop = Game.Coop;
+            SmbRules.Deathmatch = Game.Deathmatch ? QuakeCvars.Deathmatch.Int : 0;
+            SmbRules.Dodgeball = Game.WorldType == QuakeWorldType.Dodgeball;
+            SmbRules.ServerFlags = (int)World.CarriedRunes;
+            SmbRules.Skill = (int)Game.Skill;
+            SmbRules.Slide = Game.Mode == QuakeGameMode.Slide;
+            return false;
+        });
         context.AddHook<GameHooks.MapEntitySpawnArgs>(GameHooks.MapEntitySpawn, OnMapEntity, HookOrder.First);
         context.AddHook<GameHooks.ClientArgs>(GameHooks.ClientConnected, OnConnected);
         context.AddHook<GameHooks.ClientArgs>(GameHooks.ClientDisconnected, OnDisconnected);

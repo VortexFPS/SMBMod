@@ -146,6 +146,10 @@ public sealed class WireTests
 
     [Fact]
     public void EventIdsDoNotCollide()
-        => Assert.DoesNotContain(SmbCoreNetEvents.ScreenChange,
-            new[] { SmbNetEvents.HudSnapshot, SmbNetEvents.CenterPrint, SmbNetEvents.ParticleEffect, SmbCoreNetEvents.MusicChange });
+    {
+        var ids = typeof(SmbNetEvents).GetFields().Where(field => field.FieldType == typeof(int))
+            .Select(field => (int)field.GetRawConstantValue()!).ToArray();
+        Assert.Equal(ids.Length, ids.Distinct().Count());
+        Assert.Equal((10, 11, 12, 13), (SmbNetEvents.Nameplates, SmbNetEvents.Scoreboard, SmbNetEvents.ScreenChange, SmbNetEvents.MusicChange));
+    }
 }

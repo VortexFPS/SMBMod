@@ -35,13 +35,16 @@ public sealed class QuakeArsenalModule
     /// <summary>Only while true does the module touch players; for servers that also run the host's own modes.</summary>
     public Func<bool> Enabled { get; init; } = static () => true;
 
+    /// <summary>When integrated, the core handles map damage, health decay and boot collisions.</summary>
+    public bool UseCoreRules { get; init; }
+
     public GameBoyServerSync? GameBoy { get; private set; }
 
     public void Install(IServerModContext context)
     {
         if (_context is not null) return;
         _context = context;
-        QuakeDamageRules.Install();
+        QuakeDamageRules.Install(UseCoreRules);
         GameBoy = new GameBoyServerSync(context.Channel, context.PeerIdOf, Everyone);
 
         foreach (string name in QuakeItemManager.ClassNames) context.RegisterMapEntitySpawner(name, map => Enabled() && QuakeItemManager.SpawnFromMap(map));
@@ -83,6 +86,7 @@ public sealed class QuakeArsenalModule
     {
         if (_context is null) return;
         QuakeDamageRules.Uninstall();
+        QuakeProjectileManager.Reset();
         QuakeShopkeeper.Reset();
         _synced.Clear();
         _shopShown.Clear();
@@ -96,8 +100,8 @@ public sealed class QuakeArsenalModule
         if (_context is null || payload.IsEmpty) return false;
         switch (payload[0])
         {
-            case SmbNetEvents.C2S_ShopPurchase when payload.Length >= 3:
-                QuakeShopkeeper.HandlePurchase(player, payload[1] | payload[2] << 8, text => MapMover.Centerprint(player, text));
+            case SmbNetEvents.C2S_ShopPurchase when SmbClientMessages.TryReadShopPurchase(payload[1..], out int item):
+                QuakeShopkeeper.HandlePurchase(player, item, text => MapMover.Centerprint(player, text));
                 SendShop(player, show: true);
                 return true;
             case SmbNetEvents.C2S_ShopClose:
@@ -125,9 +129,9 @@ public sealed class QuakeArsenalModule
         {
             if (Qc.IsAlive(player))
             {
-                QuakePassives.Tick(player);
+                Weapons.QuakePassives.Tick(player);
                 QuakeItemManager.RegenerateMana(player);
-                QuakeItemManager.RotHealth(player);
+                if (!UseCoreRules) QuakeItemManager.RotHealth(player);
                 Cannon.Fly(player);
             }
             SyncEffects(player);
@@ -192,6 +196,7 @@ public sealed class QuakeArsenalModule
     private bool OnDisconnected(ref GameHooks.ClientArgs args)
     {
         _synced.Remove(args.Player);
+        _shopShown.Remove(args.Player);
         GameBoyServerSync.PlayerReset(args.Player, gone: true);
         SmbStates.Forget(args.Player);
         return false;
@@ -232,7 +237,7 @@ public sealed class QuakeArsenalModule
 
     private bool OnPostThink(ref GameHooks.PlayerThinkArgs args)
     {
-        if (Enabled() && Qc.IsAlive(args.Player) && Qc.HasEffect(args.Player, QuakeStatusEffectId.JumpBoots)) Boots.Stomp(args.Player);
+        if (!UseCoreRules && Enabled() && Qc.IsAlive(args.Player) && Qc.HasEffect(args.Player, QuakeStatusEffectId.JumpBoots)) Boots.Stomp(args.Player);
         return false;
     }
 

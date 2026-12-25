@@ -1,4 +1,3 @@
-using System.Buffers.Binary;
 using System.Numerics;
 using SMBMod.Server.Weapons;
 using SMBMod.Shared.Catalogs;
@@ -39,7 +38,6 @@ public readonly record struct StatusModifiers(
 public static class StatusEffectManager
 {
     private const int EfBrightField = 1, EfDimLight = 8, EfFlame = 1024, EfStardust = 2048, EfShock = 262144;
-    private const byte WireVersion = 1;
     private const float WarnTime = 3f;
 
     /// <summary>Raised after an effect starts (or is refreshed) and after it ends.</summary>
@@ -209,10 +207,10 @@ public static class StatusEffectManager
                 e.AirFinished = Qc.Time + 12f;
                 break;
             case QuakeStatusEffectId.Antigrav:
-                e.Gravity = 0.25f;
+                if (!Qc.IsPlayer(e)) e.Gravity = 0.25f; // player physics applies the modifier
                 break;
             case QuakeStatusEffectId.Levitation:
-                e.Gravity = 0.25f;
+                if (!Qc.IsPlayer(e)) e.Gravity = 0.25f; // player physics applies the modifier
                 e.Velocity.Z += 0.33f * WorldGravity() * Qc.FrameTime;
                 Qc.LeaveGround(e);
                 break;
@@ -340,27 +338,22 @@ public static class StatusEffectManager
     /// </summary>
     public static byte[] Serialize(Entity e)
     {
-        StatusEffectSet effects = e.Smb().Effects;
-        byte[] data = new byte[2 + effects.Count * 5];
-        data[0] = WireVersion;
-        data[1] = (byte)effects.Count;
-        int at = 2;
-        foreach (ActiveEffect effect in effects.Active)
-        {
-            data[at] = (byte)effect.Id;
-            BinaryPrimitives.WriteSingleLittleEndian(data.AsSpan(at + 1), effect.Persistent ? -1f : effect.Remaining(Qc.Time));
-            at += 5;
-        }
-        return data;
+        Span<float> times = stackalloc float[(int)Shared.StatusEffect.Count];
+        times.Clear();
+        foreach (ActiveEffect effect in e.Smb().Effects.Active)
+            times[(int)effect.Id] = effect.Persistent ? -1f : effect.Remaining(Qc.Time);
+        Shared.PacketWriter writer = new(stackalloc byte[2 + times.Length * 5]);
+        Shared.StatusEffectsMessage.Write(ref writer, times);
+        return writer.Written.ToArray();
     }
 
-    /// <summary>Reads what <see cref="Serialize"/> wrote. False for anything malformed.</summary>
     public static bool TryDeserialize(ReadOnlySpan<byte> data, out List<(QuakeStatusEffectId Id, float Seconds)> effects)
     {
         effects = [];
-        if (data.Length < 2 || data[0] != WireVersion || data.Length != 2 + data[1] * 5) return false;
-        for (int at = 2; at < data.Length; at += 5)
-            effects.Add(((QuakeStatusEffectId)data[at], BinaryPrimitives.ReadSingleLittleEndian(data[(at + 1)..])));
+        Shared.StatusEffectsMessage message = new();
+        if (!message.TryRead(data)) return false;
+        for (int i = 1; i < message.TimeLeft.Length; i++)
+            if (message.TimeLeft[i] != 0) effects.Add(((QuakeStatusEffectId)i, message.TimeLeft[i]));
         return true;
     }
 }
