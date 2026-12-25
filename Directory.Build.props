@@ -5,6 +5,8 @@
     <LangVersion>13.0</LangVersion>
     <Deterministic>true</Deterministic>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <!-- Source Link embeds the commit in the PDB, changing the assembly ID compiled into WASM. -->
+    <EnableSourceLink Condition="'$(Configuration)' == 'Release'">false</EnableSourceLink>
     <InvariantGlobalization>true</InvariantGlobalization>
     <!-- Locate Vortex Arena checkout (override with VORTEX_ARENA_ROOT env var or -p:VortexArenaRoot=...). -->
     <VortexArenaRoot Condition="'$(VortexArenaRoot)' == '' and '$(VORTEX_ARENA_ROOT)' != ''">$(VORTEX_ARENA_ROOT)</VortexArenaRoot>
