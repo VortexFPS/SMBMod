@@ -1,0 +1,24 @@
+# Build outputs
+bin/
+obj/
+dist/
+.vs/
+.idea/
+*.user
+*.suo
+
+# Downloaded external Quake/Xonotic model & content packs (NOT committed to repo — use scripts/download-packs.sh)
+packs/
+*.pk3
+*.pak
+*.bsp
+!assets/gameboy/**
+
+# Compiled WASM / packaged mod outputs
+*.wasm
+*.dat
+
+# OS / scratch
+.DS_Store
+Thumbs.db
+_scratch/

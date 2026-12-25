@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Build:  WASI_SDK_PATH=/path/to/wasi-sdk-29.0 dotnet publish src/SMBMod.Client/SMBMod.Client.csproj -c Release
+       Output: src/SMBMod.Client/bin/Release/net10.0/wasi-wasm/publish/SMBMod.Client.wasm -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RuntimeIdentifier>wasi-wasm</RuntimeIdentifier>
+    <OutputType>Library</OutputType>
+    <NativeLib>Shared</NativeLib>
+    <PublishTrimmed>true</PublishTrimmed>
+    <SelfContained>true</SelfContained>
+    <MSBuildEnableWorkloadResolver>false</MSBuildEnableWorkloadResolver>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <LinkerFlavor>lld</LinkerFlavor>
+    <UseSystemResourceKeys>true</UseSystemResourceKeys>
+    <IlcOptimizationPreference>Speed</IlcOptimizationPreference>
+    <RootNamespace>SMBMod.Client</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.DotNet.ILCompiler.LLVM" Version="10.0.0-rc.1.26357.1" />
+    <PackageReference Include="runtime.win-x64.Microsoft.DotNet.ILCompiler.LLVM" Version="10.0.0-rc.1.26357.1" Condition="$([MSBuild]::IsOSPlatform('Windows'))" />
+    <PackageReference Include="runtime.linux-x64.Microsoft.DotNet.ILCompiler.LLVM" Version="10.0.0-rc.1.26357.1" Condition="$([MSBuild]::IsOSPlatform('Linux'))" />
+    <ProjectReference Include="$(VortexArenaRoot)/modding-sdk/csharp/Vortex.Modding/Vortex.Modding.csproj" />
+    <ProjectReference Include="..\SMBMod.Shared\SMBMod.Shared.csproj" />
+    <ProjectReference Include="..\SMBMod.Pico8\SMBMod.Pico8.csproj" />
+  </ItemGroup>
+
+  <Target Name="VortexPlainWasmModule" BeforeTargets="SetupProperties">
+    <PropertyGroup>
+      <IlcLlvmTarget>wasm32-unknown-wasip1</IlcLlvmTarget>
+    </PropertyGroup>
+  </Target>
+</Project>

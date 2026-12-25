@@ -1,0 +1,13 @@
+<Project>
+  <PropertyGroup>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>13.0</LangVersion>
+    <Deterministic>true</Deterministic>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- Locate Vortex Arena checkout (override with VORTEX_ARENA_ROOT env var or -p:VortexArenaRoot=...). -->
+    <VortexArenaRoot Condition="'$(VortexArenaRoot)' == '' and '$(VORTEX_ARENA_ROOT)' != ''">$(VORTEX_ARENA_ROOT)</VortexArenaRoot>
+    <VortexArenaRoot Condition="'$(VortexArenaRoot)' == '' and Exists('/home/tasual/.tasual/worktrees/vortexarena/chore-port-mario-s-smb-quake-mod-to-vortex-are/VortexArena.sln')">/home/tasual/.tasual/worktrees/vortexarena/chore-port-mario-s-smb-quake-mod-to-vortex-are</VortexArenaRoot>
+    <VortexArenaRoot Condition="'$(VortexArenaRoot)' == '' and Exists('$(MSBuildThisFileDirectory)../VortexArena/VortexArena.sln')">$(MSBuildThisFileDirectory)../VortexArena</VortexArenaRoot>
+  </PropertyGroup>
+</Project>

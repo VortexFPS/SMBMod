@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/SMBMod.Pico8/SMBMod.Pico8.csproj" />
+    <Project Path="src/SMBMod.Server/SMBMod.Server.csproj" />
+    <Project Path="src/SMBMod.Shared/SMBMod.Shared.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/SMBMod.Tests/SMBMod.Tests.csproj" />
+  </Folder>
+</Solution>

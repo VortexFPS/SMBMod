@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>SMBMod.Server</RootNamespace>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\SMBMod.Shared\SMBMod.Shared.csproj" />
+    <!-- Reference Vortex Arena host libraries as provided by the host load context (no duplicate host DLLs copied beside the plugin). -->
+    <ProjectReference Include="$(VortexArenaRoot)/src/VortexArena.Common/VortexArena.Common.csproj">
+      <Private>false</Private>
+      <ExcludeAssets>runtime</ExcludeAssets>
+    </ProjectReference>
+    <ProjectReference Include="$(VortexArenaRoot)/src/VortexArena.Engine/VortexArena.Engine.csproj">
+      <Private>false</Private>
+      <ExcludeAssets>runtime</ExcludeAssets>
+    </ProjectReference>
+    <ProjectReference Include="$(VortexArenaRoot)/src/VortexArena.Server/VortexArena.Server.csproj">
+      <Private>false</Private>
+      <ExcludeAssets>runtime</ExcludeAssets>
+    </ProjectReference>
+  </ItemGroup>
+</Project>
