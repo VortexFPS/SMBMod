@@ -1,0 +1,71 @@
+// ==========================================================================
+//  SMB Quake mod: example Vortex Arena server config
+// ==========================================================================
+// 1. Build the mod and download the Quake packs:
+//        ./scripts/build-mod.sh          (Windows: ./scripts/build-mod.ps1)
+//        ./scripts/download-packs.sh     (Windows: ./scripts/download-packs.ps1)
+// 2. Replace the two placeholder folders everywhere below:
+//        /srv/smbmod/dist     what build-mod made
+//        /srv/smbmod/packs    where the Quake packs are; download-packs puts them
+//                             in XonData/mods/smbmod/packs in your home folder,
+//                             or in the folder given with --dir (-Dir)
+//    Use full paths. "~" and "$HOME" are not expanded. On Windows write forward
+//    slashes: "C:/smbmod/dist/SMBMod.Server.dll".
+// 3. Copy this file to ~/XonData/smbmod-server.cfg and start the server with
+//        --dedicated <map> --serverconfig smbmod-server.cfg
+//    or paste it into your existing ~/XonData/server.cfg.
+//
+// The server reads the mod settings when a map starts. After changing them on
+// a running server, change the map.
+// --------------------------------------------------------------------------
+
+set hostname "Vortex Arena - SMB Quake"
+set sv_public 0                            // 1 = list the server publicly
+
+// --- the server mod -------------------------------------------------------
+// SMBMod.Shared.dll has to stay in the same folder. The mod writes its record
+// files there too, so the server needs write access to that folder.
+// Server mods are not sandboxed: they run with all rights of the server.
+set sv_mod_server_assembly "/srv/smbmod/dist/SMBMod.Server.dll"
+
+// --- the client mod, offered to every player who joins --------------------
+// HUD, shop, menus and the playable Game Boy. Built only with WASI_SDK_PATH set;
+// if you have no SMBMod.Client.wasm, set this to "" to offer the packs alone.
+set sv_mod_module "/srv/smbmod/dist/SMBMod.Client.wasm"
+
+// Asset packs, separated by semicolons, all on one line. A later pack replaces a
+// file of the same name in an earlier one. The Quake packs come to about 150 MB,
+// which a new player downloads from this server at up to 512 KB per second: about
+// five minutes the first time, nothing after that.
+set sv_mod_packs "/srv/smbmod/packs/zzz-quake1-assets_05.pk3;/srv/smbmod/packs/zzz-quake1-champions_01.pk3;/srv/smbmod/packs/zzz-quake1-items_01.pk3;/srv/smbmod/packs/zzz-quake1-monsters_01.pk3;/srv/smbmod/dist/zzz-smbmod-gameboy.pk3"
+
+// What players read when they are asked to accept the mod. They are asked again
+// whenever a file or one of these texts changes.
+set sv_mod_id "smb-quake"
+set sv_mod_version "1.0.0"
+set sv_mod_title "SMB Quake"
+set sv_mod_description "Quake movement, weapons, items and maps, with a playable PICO-8 Game Boy"
+set sv_mod_author "MarioSMB and SMBMod contributors"
+
+// "net": messages between the client and server halves. "sound": the Game Boy
+// and interface sounds. The mod needs both.
+set sv_mod_capabilities "net sound"
+
+// 0 = players without the client mod can play, but have no Quake HUD, shop or
+//     Game Boy screen.
+// 1 = they are disconnected. That includes everyone who has not set
+//     cl_allow_mods 1, which is off by default.
+set sv_mod_required 0
+
+// --- Quake rules ----------------------------------------------------------
+set coop 1                                 // cooperative play
+set deathmatch 0                           // 1 = deathmatch; then set coop 0
+set skill 1                                // 0 easy, 1 normal, 2 hard, 3 nightmare
+                                           // (Vortex Arena's bots use this cvar as well)
+set g_quake_physics 1                      // 1 = Quake's settings in the game's movement code
+                                           // 2 = exact Quake movement, not predicted by clients
+set g_quake_changelevel 1                  // level exits change the map
+set g_quake_map_commands 0                 // keep 0: 1 lets maps run server console commands
+set g_quake_mode ""                        // "", slide, skate or jdw (JumpsDoneWell)
+// set g_grapple_offhand 1                 // a grappling hook for everyone, on +hook
+// set q1_bunnyhop 1                       // holding jump keeps jumping
