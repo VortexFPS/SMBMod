@@ -270,6 +270,40 @@ public class GameBoyControllerTests
     }
 
     [Fact]
+    public void Devkit_keys_repeat_only_while_held_and_are_let_go()
+    {
+        var rig = new Rig(new MemoryCarts().Add("elephant.p8", """
+            poke(0x5f2d,1) n=0
+            function _draw() while stat(30) do stat(31) n+=1 end cls(n) if (stat(28,40)) pset(1,0,15) end
+            """)).Play();
+        Assert.True(rig.Boy.WantsKeyboard);
+        rig.Boy.SetKey(40, true, repeat: true); // its press went to the menu
+        See(0, held: false);
+        rig.Boy.SetKey(40, true);
+        rig.Boy.SetKey(40, true, repeat: true);
+        See(2, held: true);
+        rig.Boy.ReleaseKeys();
+        See(2, held: false);
+        rig.Boy.TypeText("\u00e9\u2b05\ufe0f"u8); // two characters: the last mark belongs to the arrow
+        rig.Boy.TypeText([0xff, (byte)'\n']);      // not UTF-8, and a control character
+        See(5, held: false);
+
+        void See(int typed, bool held)
+        {
+            rig.Run(0.1f);
+            Assert.Equal((typed, held ? 15 : typed), (rig.Boy.Pixels[0], rig.Boy.Pixels[1]));
+        }
+    }
+
+    [Fact]
+    public void A_cartridge_with_only_the_mouse_leaves_the_keyboard_alone()
+    {
+        var rig = new Rig(new MemoryCarts().Add("elephant.p8", "poke(0x5f2d,1) function _draw() cls(stat(32)) end")).Play();
+        Assert.True(rig.Boy.WantsMouse);
+        Assert.False(rig.Boy.WantsKeyboard);
+    }
+
+    [Fact]
     public void Throwing_a_cartridge()
     {
         var rig = new Rig();

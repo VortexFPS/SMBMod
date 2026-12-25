@@ -115,7 +115,7 @@ public partial class SandboxTests(ITestOutputHelper output)
             Assert.Contains(host.Draws, d => d.Op == "tex");
             Assert.True(host.TextureUpdates > 1);
             Assert.Equal(host.BoundTexture, Assert.Single(host.Textures).Key);
-            Assert.Equal((int)ModInputCapture.GameplayKeys, host.Capture);
+            Assert.Equal((int)ModInputCapture.Keyboard, host.Capture);
             Stop(sandbox, host);
             output.WriteLine(string.Join('\n', host.Logs));
         }
@@ -338,7 +338,11 @@ public partial class SandboxTests(ITestOutputHelper output)
             {
                 random.NextBytes(bytes);
                 bytes[0] = SmbPackets.Version;
-                Send(sandbox, random.Next(-3, 30), bytes[..random.Next(bytes.Length)]);
+                int id = random.Next(-3, 30);
+                byte[] payload = bytes[..random.Next(bytes.Length)];
+                // Ids below zero are the client's own; from a server the sandbox refuses them.
+                if (id < 0) Assert.False(sandbox.Event(id, payload));
+                else Send(sandbox, id, payload);
                 host.Input = new ModInputState { Buttons = random.Next(1 << 21), JustPressed = random.Next(1 << 21), MouseX = random.Next(1067), MouseY = random.Next(600), MouseButtons = random.Next(8), MouseWheelDelta = random.Next(-1, 2) };
                 Frames(sandbox, host);
                 Assert.True(host.Draws.Count < 16384);

@@ -27,6 +27,8 @@ public sealed class RecordingHost(string assets, ModPackScope? scope = null) : I
     public ModInputState Input;
     public ModHudExtraState Extra = new() { AliveState = 1 };
     public bool Connected = true, ServerListens = true;
+    /// <summary>The console or chat has the keyboard, or the window is not in front: nothing is captured for now.</summary>
+    public bool InputElsewhere;
     public int Capture, BoundTexture, TextureUpdates, PcmSamples, PcmPeak;
     public double Clock = 10.0;
 
@@ -44,7 +46,7 @@ public sealed class RecordingHost(string assets, ModPackScope? scope = null) : I
             case ModStateKind.LocalPlayer: return Connected ? Copy(Player, destination) : -1;
             case ModStateKind.Entity: return index >= 0 && index < Entities.Count ? Copy(Entities[index], destination) : -1;
             case ModStateKind.Match: return Connected ? Copy(new ModMatchState { Time = 75f, PlayerCount = 2 }, destination) : -1;
-            case ModStateKind.Input: return Copy(Input, destination);
+            case ModStateKind.Input: return Copy(Input with { CaptureFlags = InputElsewhere ? 0 : Capture }, destination);
             case ModStateKind.HudExtra: return Connected ? Copy(Extra, destination) : -1;
             default: return -1;
         }

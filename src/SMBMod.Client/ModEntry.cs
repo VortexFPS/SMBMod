@@ -100,7 +100,7 @@ internal sealed class SmbClient
     private readonly GameBoyHostAdapter _gameBoyHost;
     private readonly GameBoyOverlay _gameBoy;
     private ModInputCapture _capture;
-    private long _frames, _allocated;
+    private long _frames, _allocated, _keyAllocated;
     private int _rejectedLogged;
 
     public SmbClient()
@@ -118,6 +118,15 @@ internal sealed class SmbClient
 
     public void Event(int id, ReadOnlySpan<byte> payload)
     {
+        // Below zero are the client's own events. No server can send them.
+        if (id < 0)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            if (id == ModClientEvent.Key) _gameBoyHost.Key(payload);
+            else if (id == ModClientEvent.Text) _gameBoyHost.Text(payload);
+            _keyAllocated += GC.GetAllocatedBytesForCurrentThread() - before;
+            return;
+        }
         if (id is SmbNetEvents.GameBoyState or SmbNetEvents.GameBoyScreenDelta or SmbNetEvents.GameBoyAudioHint)
         {
             _gameBoyHost.Receive(id, payload);
@@ -149,13 +158,15 @@ internal sealed class SmbClient
 
         // One holder of the player's input at a time: the Game Boy, then the shop, then the wheel.
         c.MenuOpen = _shop.IsOpen || _radial.IsOpen;
+        // While the console or chat has the keyboard, or the window is not in front, releases come late.
+        if ((c.Input.CaptureFlags & Keyboard) == 0) _gameBoyHost.ReleaseKeys();
         _gameBoy.Update(c);
         c.GameBoyRaised = _gameBoy.IsRaised;
         _shop.Update(c, !_gameBoy.IsRaised && !_radial.IsOpen);
         _radial.Update(c, !_gameBoy.IsRaised && !_shop.IsOpen);
         _vote.Update(c);
         c.MenuOpen = _shop.IsOpen || _radial.IsOpen;
-        SetCapture(_gameBoy.IsRaised ? ModInputCapture.GameplayKeys
+        SetCapture(_gameBoy.IsRaised ? Keyboard
                 | (_gameBoyHost.Controller.WantsMouse && !_gameBoyHost.Controller.WantsPointerLock ? ModInputCapture.MouseCursor : 0)
             : c.MenuOpen ? ModInputCapture.GameplayKeys | ModInputCapture.MouseCursor : ModInputCapture.None);
 
@@ -201,9 +212,14 @@ internal sealed class SmbClient
         _shop.Render(c);
     }
 
+    /// <summary>What the raised Game Boy takes. A client from before typed text ignores the second flag.</summary>
+    private const ModInputCapture Keyboard = ModInputCapture.GameplayKeys | ModInputCapture.TextInput;
+
     private void SetCapture(ModInputCapture capture)
     {
         if (capture == _capture) return;
+        // The client does not tell a mod that gave the keyboard back about keys let go after that.
+        if ((capture & ModInputCapture.TextInput) == 0) _gameBoyHost.ReleaseKeys();
         _capture = capture;
         Mod.SetInputCapture(capture);
     }
@@ -212,6 +228,6 @@ internal sealed class SmbClient
     {
         SetCapture(ModInputCapture.None);
         _gameBoyHost.Shutdown();
-        Mod.Log($"SMBMod client stopped: {_frames} frames, {_allocated} bytes allocated while drawing");
+        Mod.Log($"SMBMod client stopped: {_frames} frames, {_allocated} bytes allocated while drawing, {_keyAllocated} by keys");
     }
 }

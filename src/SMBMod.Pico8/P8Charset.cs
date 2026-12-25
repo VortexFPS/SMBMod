@@ -58,6 +58,13 @@ public static class P8Charset
         return output.AsSpan(0, at).ToArray();
     }
 
+    /// <summary>One character, or '?' for one that PICO-8 does not have. False for a mark that stands for nothing by itself.</summary>
+    public static bool TryFromRune(Rune rune, out byte code)
+    {
+        code = rune.IsAscii ? (byte)rune.Value : s_fromUnicode.TryGetValue(rune.Value, out byte known) ? known : (byte)'?';
+        return rune.Value != VariationSelector;
+    }
+
     public static byte[] FromString(string text)
     {
         bool plain = true;

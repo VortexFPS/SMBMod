@@ -169,6 +169,9 @@ While it is raised:
 | `V` | Change the view: centred, in the corner, or only on the weapon |
 | `Q` | Put the Game Boy away |
 
+Some cartridges read the keyboard themselves (`devkit-input.p8`, for example). While one runs, these keys go to the
+cartridge instead, and alt-fire opens the menu, where you can also put the Game Boy away.
+
 In the cartridge menu, up and down choose a cartridge and fire starts it. Press `F` to toggle a favourite,
 `R` or `Backspace` to go back, and `Enter` or alt-fire to toggle the menu. Saved games last until you leave the server.
 

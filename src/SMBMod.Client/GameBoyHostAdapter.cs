@@ -1,3 +1,4 @@
+using SMBMod.Client.Logic;
 using SMBMod.Pico8;
 using SMBMod.Shared;
 using SMBMod.Shared.GameBoy;
@@ -58,6 +59,20 @@ internal sealed class GameBoyHostAdapter : IGameBoyHost, IP8CartSource
         }
         Controller.Receive(id, payload);
     }
+
+    /// <summary>A key of the player's keyboard, for cartridges that read it with stat(28).</summary>
+    public void Key(ReadOnlySpan<byte> payload)
+    {
+        if (!Mod.TryDecodeKeyEvent(ModClientEvent.Key, payload, out ModKeyEvent key)) return;
+        int scancode = Scancodes.FromKeyCode((int)key.KeyCode);
+        // Enter, Backspace and Tab come only as keys; SetKey types their characters for stat(31).
+        if (scancode != 0) Controller.SetKey(scancode, key.IsPressed, key.IsRepeat);
+    }
+
+    /// <summary>Typed text as UTF-8, for stat(31).</summary>
+    public void Text(ReadOnlySpan<byte> payload) => Controller.TypeText(payload);
+
+    public void ReleaseKeys() => Controller.ReleaseKeys();
 
     public void Step(float dt, in GameBoyInput input)
     {

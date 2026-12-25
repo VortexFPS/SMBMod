@@ -39,6 +39,9 @@ public sealed class P8Input
     public bool WantsMouse => (_ram[P8Memory.Devkit] & EnableDevkit) != 0;
     public bool WantsPointerLock => (_ram[P8Memory.Devkit] & (EnableDevkit | LockPointer)) == (EnableDevkit | LockPointer);
 
+    /// <summary>True once the cartridge has read the keyboard, and not only the mouse.</summary>
+    public bool UsesKeyboard { get; private set; }
+
     /// <summary>Pointer position in screen pixels.</summary>
     public int MouseX { get; set; }
     public int MouseY { get; set; }
@@ -63,7 +66,13 @@ public sealed class P8Input
         if ((uint)scancode < 256) _keys[scancode] = down;
     }
 
+    /// <summary>Lets go of every key.</summary>
+    public void ReleaseKeys() => Array.Clear(_keys);
+
     internal bool IsKeyDown(int scancode) => WantsMouse && (uint)scancode < 256 && _keys[scancode];
+
+    /// <summary>Remembers that the cartridge asked for a key or for typed text.</summary>
+    internal void NoteKeyboard() => UsesKeyboard |= WantsMouse;
 
     /// <summary>Queues a typed P8SCII character for stat(31).</summary>
     public void Type(byte character)
@@ -88,7 +97,7 @@ public sealed class P8Input
         Array.Clear(_held);
         Array.Clear(_keys);
         Player1 = Player2 = 0;
-        UsesPlayer2 = UsesPlayer2Directions = false;
+        UsesPlayer2 = UsesPlayer2Directions = UsesKeyboard = false;
         _typedCount = 0;
         Wheel = DeltaX = DeltaY = _pendingWheel = _pendingX = _pendingY = 0;
     }

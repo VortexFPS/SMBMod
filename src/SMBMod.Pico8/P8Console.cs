@@ -659,6 +659,7 @@ public sealed class P8Console
     internal P8Value Stat(int id, int argument)
     {
         bool devkit = Input.WantsMouse;
+        if (id is 28 or 30 or 31) Input.NoteKeyboard();
         switch (id)
         {
             case 0: return P8Value.Number((int)Math.Min(int.MaxValue, _vm!.MemoryBytes * 64));

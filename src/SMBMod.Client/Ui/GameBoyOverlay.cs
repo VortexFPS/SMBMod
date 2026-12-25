@@ -16,6 +16,8 @@ internal sealed class GameBoyOverlay(GameBoyHostAdapter host)
     private bool _menu => Controller.IsMenuOpen;
     private int _player1;
     public bool IsRaised => Controller.IsRaised;
+    /// <summary>The cartridge reads the keyboard: no key is a shortcut then, and only alt-fire opens the menu.</summary>
+    public bool TakesTyping => Controller.WantsKeyboard;
 
     public void Update(FrameContext c)
     {
@@ -32,15 +34,8 @@ internal sealed class GameBoyOverlay(GameBoyHostAdapter host)
             {
                 pad.Player1 = PicoButtons(input);
                 pad.Player2 = PicoButtons2(input);
-                if (input.WasPressed(ModInputButtons.SecondaryFire | ModInputButtons.Menu)) pad.Keys |= GameBoyKeys.Menu;
-                if (_menu && input.WasPressed(ModInputButtons.Favorite)) pad.Keys |= GameBoyKeys.Favorite;
-                if (_menu && input.WasPressed(ModInputButtons.Back)) pad.Keys |= GameBoyKeys.Back;
-                if (input.WasPressed(ModInputButtons.RadialMenu)) pad.Keys |= GameBoyKeys.Lower;
-                if (input.WasPressed(ModInputButtons.ToggleView)) pad.Keys |= GameBoyKeys.View;
-                if (input.WasPressed(ModInputButtons.Pause)) pad.Keys |= GameBoyKeys.Pause;
-                if (input.WasPressed(ModInputButtons.Shop)) pad.Keys |= GameBoyKeys.Mute;
-                if (input.WasPressed(ModInputButtons.NextCart)) pad.Keys |= GameBoyKeys.NextCart;
-                if (input.WasPressed(ModInputButtons.PrevCart)) pad.Keys |= GameBoyKeys.PreviousCart;
+                if (input.WasPressed(ModInputButtons.SecondaryFire)) pad.Keys |= GameBoyKeys.Menu;
+                if (!TakesTyping) pad.Keys |= Shortcuts(input);
                 (pad.MouseX, pad.MouseY) = Controller.PointAt(input.MouseX, input.MouseY, c.Width, c.Height);
                 pad.MouseButtons = (int)input.MouseButtons;
                 pad.Wheel = input.MouseWheelDelta;
@@ -48,6 +43,21 @@ internal sealed class GameBoyOverlay(GameBoyHostAdapter host)
         }
         _player1 = pad.Player1;
         host.Step(c.Dt, pad);
+    }
+
+    private GameBoyKeys Shortcuts(in ModInputState input)
+    {
+        GameBoyKeys keys = GameBoyKeys.None;
+        if (input.WasPressed(ModInputButtons.Menu)) keys |= GameBoyKeys.Menu;
+        if (_menu && input.WasPressed(ModInputButtons.Favorite)) keys |= GameBoyKeys.Favorite;
+        if (_menu && input.WasPressed(ModInputButtons.Back)) keys |= GameBoyKeys.Back;
+        if (input.WasPressed(ModInputButtons.RadialMenu)) keys |= GameBoyKeys.Lower;
+        if (input.WasPressed(ModInputButtons.ToggleView)) keys |= GameBoyKeys.View;
+        if (input.WasPressed(ModInputButtons.Pause)) keys |= GameBoyKeys.Pause;
+        if (input.WasPressed(ModInputButtons.Shop)) keys |= GameBoyKeys.Mute;
+        if (input.WasPressed(ModInputButtons.NextCart)) keys |= GameBoyKeys.NextCart;
+        if (input.WasPressed(ModInputButtons.PrevCart)) keys |= GameBoyKeys.PreviousCart;
+        return keys;
     }
 
     private static int PicoButtons(in ModInputState input) =>
@@ -117,6 +127,7 @@ internal sealed class GameBoyOverlay(GameBoyHostAdapter host)
     private void DrawHint(FrameContext c)
     {
         string hint = _menu ? "Up/Down: choose | Fire: select | F: favourite | R/Backspace: back | Enter/Alt-fire: close"
+            : TakesTyping ? "This cartridge reads the keyboard  |  Alt-fire: menu"
             : "Move: D-pad  |  Z: O  |  Fire/X: X  |  [ ]: cartridge  |  P: pause  |  B: mute  |  V: view  |  Enter/Alt-fire: menu  |  Q: put away";
         float size = 11f, w = HudDraw.Measure(hint, size), x = (c.Width - w) * 0.5f, y = c.Height - 22f;
         Draw.Rect(x - 10f, y - 4f, w + 20f, size + 9f, Tint.Rgba(0.04f, 0.06f, 0.1f, 0.72f));

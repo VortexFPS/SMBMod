@@ -1,3 +1,4 @@
+using System.Text;
 using SMBMod.Shared;
 using SMBMod.Shared.GameBoy;
 
@@ -210,6 +211,8 @@ public sealed class GameBoyController
 
     /// <summary>The keyboard and mouse belong to the cartridge now, so the host should capture them.</summary>
     public bool WantsMouse => _raised && !_menuOpen && Console.State == P8State.Running && Console.Input.WantsMouse;
+    /// <summary>The cartridge reads the keyboard, so letters are for it and not shortcuts of the Game Boy.</summary>
+    public bool WantsKeyboard => WantsMouse && Console.Input.UsesKeyboard;
     public bool WantsPointerLock => WantsMouse && Console.Input.WantsPointerLock;
 
     /// <summary>The cartridge reads the second player's directions, so keys used for them are no longer player 1's.</summary>
@@ -348,7 +351,7 @@ public sealed class GameBoyController
     {
         P8Input input = Console.Input;
         input.Mouse = 0;
-        for (int i = 0; i < 256; i++) input.SetKey(i, false);
+        input.ReleaseKeys();
     }
 
     private void Play(GameBoySound sound, float volume)
@@ -359,23 +362,35 @@ public sealed class GameBoyController
 
     // ---- keyboard, for cartridges that switch it on
 
-    /// <summary>A key went down or up. The number is an SDL scancode.</summary>
-    public void SetKey(int scancode, bool down)
+    /// <summary>
+    /// A key went down or up. The number is an SDL scancode. With <paramref name="repeat"/> the keyboard repeats a held
+    /// key: that types again, but does not press a key whose first press the cartridge never saw.
+    /// </summary>
+    public void SetKey(int scancode, bool down, bool repeat = false)
     {
-        if (down && !WantsMouse) return;
-        Console.Input.SetKey(scancode, down);
+        P8Input input = Console.Input;
+        if (down && (!WantsMouse || repeat && !input.IsKeyDown(scancode))) return;
+        input.SetKey(scancode, down);
         const int Enter = 40, Backspace = 42, Tab = 43, Delete = 76, KeypadEnter = 88;
         byte typed = scancode switch { Enter or KeypadEnter => 13, Backspace or Delete => 8, Tab => 9, _ => 0 };
-        if (down && typed != 0) Console.Input.Type(typed);
+        if (down && typed != 0) input.Type(typed);
     }
 
+    /// <summary>Lets go of every key, for when the host no longer hears about releases.</summary>
+    public void ReleaseKeys() => Console.Input.ReleaseKeys();
+
     /// <summary>The player typed text. Capital letters become PICO-8's symbols, as on its own keyboard.</summary>
-    public void TypeText(string text)
+    public void TypeText(string text) => TypeText(Encoding.UTF8.GetBytes(text));
+
+    /// <summary>The same for UTF-8 text, without allocating.</summary>
+    public void TypeText(ReadOnlySpan<byte> utf8)
     {
         if (!WantsMouse) return;
-        foreach (byte c in P8Charset.FromString(text))
+        while (!utf8.IsEmpty)
         {
-            if (c is < 32 or 127) continue;
+            Rune.DecodeFromUtf8(utf8, out Rune rune, out int used);
+            utf8 = utf8[used..];
+            if (!P8Charset.TryFromRune(rune, out byte c) || c is < 32 or 127) continue;
             Console.Input.Type(c is >= (byte)'A' and <= (byte)'Z' ? (byte)(c - 'A' + 128) : c);
         }
     }
