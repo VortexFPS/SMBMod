@@ -12,6 +12,11 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
   </ItemGroup>
   <ItemGroup>
+    <!-- The client is a WebAssembly project, which this one cannot reference. Its Logic folder uses nothing of the
+         mod interface, so those files are compiled in here; the whole module is tested through its .wasm. -->
+    <Compile Include="..\..\src\SMBMod.Client\Logic\*.cs" LinkBase="Client\Logic" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\..\src\SMBMod.Shared\SMBMod.Shared.csproj" />
     <ProjectReference Include="..\..\src\SMBMod.Pico8\SMBMod.Pico8.csproj" />
     <ProjectReference Include="..\..\src\SMBMod.Server\SMBMod.Server.csproj" />
