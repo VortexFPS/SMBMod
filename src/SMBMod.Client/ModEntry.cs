@@ -1,0 +1,204 @@
+using System.Runtime.InteropServices;
+using SMBMod.Client.Logic;
+using SMBMod.Client.Ui;
+using SMBMod.Shared;
+using Vortex.Modding;
+
+namespace SMBMod.Client;
+
+/// <summary>
+/// The module's exports. An exception that left one of them would abort the module, and the client disables a
+/// mod that aborts, so each catches everything: a fault costs one frame or one message, not the HUD.
+/// </summary>
+public static unsafe class ModEntry
+{
+    private const int MaxLoggedErrors = 8;
+
+    private static SmbClient? s_client;
+    private static int s_errors;
+
+    [UnmanagedCallersOnly(EntryPoint = "mod_init")]
+    public static void Init()
+    {
+        try
+        {
+            SmbClient client = new();
+            client.Init();
+            s_client = client;
+            Mod.Log("SMBMod client loaded");
+        }
+        catch (Exception e) { Report("init", e); }
+    }
+
+    [UnmanagedCallersOnly(EntryPoint = "mod_frame")]
+    public static void Frame(float dt)
+    {
+        try
+        {
+            s_client?.Frame(float.IsFinite(dt) ? Math.Clamp(dt, 0f, 0.25f) : 0f);
+        }
+        catch (Exception e) { Report("frame", e); }
+        // Also after a fault: what was recorded so far is whole commands, and must not pile up.
+        try { Draw.Flush(); }
+        catch (Exception e) { Report("draw", e); }
+    }
+
+    /// <summary>Memory for the client to write an event into; <see cref="Event"/> frees it. 0 = none left.</summary>
+    [UnmanagedCallersOnly(EntryPoint = "mod_alloc")]
+    public static int Alloc(int size)
+    {
+        try { return Mod.Alloc(size); }
+        catch (Exception e) { Report("alloc", e); return 0; }
+    }
+
+    [UnmanagedCallersOnly(EntryPoint = "mod_event")]
+    public static void Event(int id, IntPtr ptr, int len)
+    {
+        try
+        {
+            if (ptr != 0 && len >= 0) s_client?.Event(id, new ReadOnlySpan<byte>((void*)ptr, len));
+        }
+        catch (Exception e) { Report("event", e); }
+        finally { if (ptr != 0) Mod.Free((int)ptr); }
+    }
+
+    [UnmanagedCallersOnly(EntryPoint = "mod_shutdown")]
+    public static void Shutdown()
+    {
+        try
+        {
+            s_client?.Shutdown();
+            s_client = null;
+        }
+        catch (Exception e) { Report("shutdown", e); }
+    }
+
+    private static void Report(string where, Exception e)
+    {
+        try
+        {
+            // The first few say what is wrong; a fault in every frame must not fill the log.
+            if (s_errors++ < MaxLoggedErrors) Mod.Log($"SMBMod {where}: {e.GetType().Name}: {e.Message}", 2);
+        }
+        catch { /* Nothing is left to report it with. */ }
+    }
+}
+
+/// <summary>The client half of the mod: decides who has the player's input, and draws the parts in order.</summary>
+internal sealed class SmbClient
+{
+    private readonly FrameContext _context = new();
+    private readonly QuakeSbar _bar = new();
+    private readonly QuakeCrosshair _crosshair = new();
+    private readonly QuakePowerupsHud _powerups = new();
+    private readonly QuakeShopUi _shop = new();
+    private readonly QuakeRadialMenu _radial = new();
+    private readonly QuakeVotingUi _vote = new();
+    private readonly QuakeHordeHud _horde = new();
+    private readonly QuakeShownames _names = new();
+    private readonly QuakeViewEffects _effects = new();
+    private readonly GameBoyHostAdapter _gameBoyHost;
+    private readonly GameBoyOverlay _gameBoy;
+    private ModInputCapture _capture;
+    private long _frames, _allocated;
+    private int _rejectedLogged;
+
+    public SmbClient()
+    {
+        // The PICO-8 interpreter goes here: an IGameBoyClientBridge over SMBMod.Pico8.GameBoyController.
+        _gameBoyHost = new GameBoyHostAdapter(new CartPreviewConsole());
+        _gameBoy = new GameBoyOverlay(_gameBoyHost);
+    }
+
+    public void Init()
+    {
+        Art.Load();
+        _gameBoyHost.Init();
+        _bar.Compact = Mod.TryGetCvar("hud_smb_compact", out string compact) && compact is not ("" or "0");
+    }
+
+    public void Event(int id, ReadOnlySpan<byte> payload)
+    {
+        switch (id)
+        {
+            case SmbNetEvents.GameBoyScreenDelta:
+                _gameBoyHost.ReceiveScreen(payload);
+                return;
+            case SmbNetEvents.GameBoyAudioHint:
+                GameBoyAudioHintMessage cue = default;
+                if (cue.TryRead(payload)) _gameBoyHost.ReceiveCue(cue);
+                return;
+        }
+        ClientState state = _context.State;
+        state.Receive(id, payload);
+        if (state.Rejected == _rejectedLogged || _rejectedLogged >= 5) return;
+        _rejectedLogged = state.Rejected;
+        Mod.Log("SMBMod: a server message did not decode (is the server's version of the mod different?)", 1);
+    }
+
+    public void Frame(float dt)
+    {
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        FrameContext c = _context;
+        c.Begin(dt);
+
+        // One holder of the player's input at a time: the Game Boy, then the shop, then the wheel.
+        c.MenuOpen = _shop.IsOpen || _radial.IsOpen;
+        _gameBoy.Update(c);
+        c.GameBoyRaised = _gameBoy.IsRaised;
+        _shop.Update(c, !_gameBoy.IsRaised && !_radial.IsOpen);
+        _radial.Update(c, !_gameBoy.IsRaised && !_shop.IsOpen);
+        _vote.Update(c);
+        c.MenuOpen = _shop.IsOpen || _radial.IsOpen;
+        SetCapture(_gameBoy.IsRaised ? ModInputCapture.GameplayKeys
+            : c.MenuOpen ? ModInputCapture.GameplayKeys | ModInputCapture.MouseCursor : ModInputCapture.None);
+
+        if (!_gameBoy.IsRaised && !c.MenuOpen)
+        {
+            if (c.Input.WasPressed(ModInputButtons.ToggleView)) _bar.Compact = !_bar.Compact;
+            if (c.Input.WasPressed(ModInputButtons.Action2) && c.State.Champion.ChampionId != 0) ServerLink.ChampionAbility(0);
+        }
+
+        _bar.Update(c);
+        _crosshair.Update(c);
+        _powerups.Update(c);
+        _horde.Update(c);
+        _effects.Update(c);
+        Render(c);
+
+        // The first second fills caches and grows buffers; after it a frame should allocate nothing.
+        if (++_frames > 60) _allocated += GC.GetAllocatedBytesForCurrentThread() - before;
+    }
+
+    private void Render(FrameContext c)
+    {
+        if (!c.HudHidden && (c.HasPlayer || c.State.HasHud))
+        {
+            _effects.Render(c);
+            _names.Render(c);
+            _crosshair.Render(c);
+            _powerups.Render(c);
+            _horde.Render(c);
+            _bar.Render(c);
+        }
+        QuakeCenterPrint.Render(c);
+        _gameBoy.Render(c);
+        _vote.Render(c);
+        _radial.Render(c);
+        _shop.Render(c);
+    }
+
+    private void SetCapture(ModInputCapture capture)
+    {
+        if (capture == _capture) return;
+        _capture = capture;
+        Mod.SetInputCapture(capture);
+    }
+
+    public void Shutdown()
+    {
+        SetCapture(ModInputCapture.None);
+        _gameBoyHost.Shutdown();
+        Mod.Log($"SMBMod client stopped: {_frames} frames, {_allocated} bytes allocated while drawing");
+    }
+}
